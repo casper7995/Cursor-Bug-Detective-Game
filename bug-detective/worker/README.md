@@ -1,68 +1,27 @@
 # Bug Detective Worker
 
-Daily seed + leaderboard for Bug Detective.
+The Worker serves the daily seed and two ranked boards per UTC date. Each board owns a SQLite-backed Durable Object. A submitted run, its rank and the top ten come from the same transaction.
 
-## Endpoints
+## Ranked API
 
-| Method | Path             | Description                                 |
-| ------ | ---------------- | ------------------------------------------- |
-| GET    | `/seed`          | `?date=YYYY-MM-DD` → `{ date, seed }`       |
-| GET    | `/leaderboard`   | `?date=&puzzleId=` → `{ scores: [...] }`    |
-| POST   | `/score`         | body: see below → `{ rank }`                |
-| OPTIONS| `*`              | CORS preflight                              |
+Use `/ranked/{daily|endless}/{YYYY-MM-DD}` as the board path.
 
-### `/score` POST body
+| Method | Path | Result |
+| --- | --- | --- |
+| GET | Board path | Top ten entries in `scores`, with `mine: null` |
+| POST | Board path + `/start` | Send `{runId}` with a fresh UUID v4 when play starts. Retrying returns the same ID and preserves the start time. |
+| POST | Board path + `/finish` | Send `{runId, name, proof}`. The response includes `scores` and `mine: {rank, entry}`, including below the top ten. |
 
-```json
-{
-  "date": "2026-04-18",
-  "puzzleId": "bug-detective-v1",
-  "score": 692,
-  "cluesUsed": 0,
-  "elapsedMs": 77600,
-  "name": "alice"
-}
-```
+The daily proof contains the selected answer, pinned observation, envelope source (or null), and inputs for each claimed station. The Worker checks these against the dated case, replays the inputs, counts the earned clues and calculates the score. Ranked daily time runs from the first accepted start through receipt of the finish. Endless proof contains runner inputs and an attempt index. Rank uses the simulated climb and its duration. These checks establish that the submitted inputs could produce the result. They cannot establish who played the run.
 
-Validation:
-- `score` ∈ `[0, 1_000_000]`
-- `cluesUsed` ∈ `[0, 200]`
-- `elapsedMs` ∈ `[0, 600_000]`
-- `name` truncated to 16 chars
+Ties use fewer clues, shorter time, earlier finish and finally run ID. Retry a finish with the same serialized body after a lost acknowledgment. It returns the run's current rank. Changing a committed finish returns HTTP 409. Pending runs expire after 24 hours. The browser keeps the local result if it cannot confirm a rank.
 
-Sort order (highest first): `score desc`, `cluesUsed asc`, `elapsedMs asc`,
-`ts asc`. Stored list is trimmed to 500 entries per `(date, puzzleId)`.
+## Seed and older builds
 
-## Daily seed
+`GET /seed?date=YYYY-MM-DD` returns the date and its unsigned FNV-1a seed. Older builds can still read and write their KV boards through `/leaderboard` and `/score`. Historical KV entries contain client-supplied totals and stay on those boards. The ranked boards start empty.
 
-`dailySeed(date)` is FNV-1a (uint32) of the date string. The same
-algorithm is implemented client-side as `fallbackSeed` in
-`src/api/seedClient.ts` so the client gracefully degrades when the API
-isn't reachable.
+## Deploy and verify
 
-## Deploy
+Deploy the Worker before publishing the frontend. Wrangler applies the checked-in SQLite migration and binds `RankedBoard` to `RANKINGS`. Keep the existing `BUG_LB` KV binding for older clients. Set the frontend build variable `VITE_LEADERBOARD_API` to the Worker URL. See the [deployment runbook](../DEPLOY.md).
 
-```bash
-cd bug-detective/worker
-
-# 1. Create the KV namespace (first time only)
-npx wrangler kv namespace create BUG_LB --remote
-# → copy the returned id and paste into wrangler.toml
-
-# 2. Deploy
-npx wrangler deploy
-# → captures the deployed URL, e.g.
-#   https://bug-detective-api.<account>.workers.dev
-```
-
-Set `VITE_LEADERBOARD_API` in your Cloudflare Pages env vars (or local
-`.env`) to that URL so the client can reach the worker:
-
-```
-VITE_LEADERBOARD_API=https://bug-detective-api.<account>.workers.dev
-```
-
-## Tests
-
-Run `npm test` from `bug-detective/`. The 12-case worker integration
-suite uses an in-memory KV stub so no `wrangler dev` is needed.
+From `bug-detective/`, run `npm test` for local workerd storage and replay checks. The Playwright suite starts an ephemeral Worker and Vite server together and exercises a browser retry after a committed finish loses its response.

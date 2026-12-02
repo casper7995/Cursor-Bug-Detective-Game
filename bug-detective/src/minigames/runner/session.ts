@@ -1,3 +1,4 @@
+import { ReplayLog, type RunnerFrame, type RunnerReplay } from "../../game/rankedReplay";
 import type { AnomalyId } from "../../scene/anomalies";
 import {
   sfxRunnerBoostPulse,
@@ -62,6 +63,12 @@ export class RunnerSession {
   readonly mode: RunnerMode;
   private baseSeed: number;
   private runIndex = 0;
+  private inputs = new ReplayLog<RunnerFrame>();
+
+  replay(): RunnerReplay | null {
+    const frames = this.inputs.snapshot();
+    return frames ? { attempt: this.runIndex, frames } : null;
+  }
   private outcome: RunnerRunOutcome | null = null;
   private gameOver = false;
   /** Counts down from INTRO_MS; sim does not step until it hits 0. */
@@ -167,6 +174,7 @@ export class RunnerSession {
     this.outcome = null;
     this.seenClueTokens.clear();
     this.runIndex += 1;
+    this.inputs = new ReplayLog();
     this.sim = createRunnerSimWithSeed(
       this.getRunSeed(),
       this.mode,
@@ -224,9 +232,10 @@ export class RunnerSession {
       this.shutterMs = Math.max(0, this.shutterMs - dtSec * 1000);
     }
 
-    if (!this.gameOver && !introActive) {
+    if (!this.gameOver && !introActive && dtSec > 0) {
       const wasGrounded = this.sim.grounded;
       const boostBefore = this.sim.boost01;
+      this.inputs.append([dtSec, Number(wantJump) + 2 * Number(wantBoost)]);
       this.sim = stepRunnerSim(this.sim, dtSec, wantJump, wantBoost, this.cfg);
       // Jump applies JUMP_V0 then gravity in the same step, so vy is never
       // exactly JUMP_V0 after step — detect an actual impulse (upward vy).

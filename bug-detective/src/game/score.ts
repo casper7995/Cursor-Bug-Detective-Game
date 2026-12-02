@@ -34,6 +34,10 @@ function perGameScores(notebook: NotebookState): Record<NotebookSlot, number> {
   };
 }
 
+export function caseTimePenalty(elapsedMs: number): number {
+  return Math.floor(elapsedMs / 60_000) * 25;
+}
+
 /**
  * Weighted mini-game scores + base 1000 − time penalty (25 per minute).
  * Wrong answer → 0.
@@ -61,8 +65,7 @@ export function computeScore(i: ScoreInputs): {
     gameScoreSum += perGame[k] * W[k]!;
   }
 
-  const elapsedSec = i.elapsedMs / 1000;
-  const timePenalty = Math.floor(elapsedSec / 60) * 25;
+  const timePenalty = caseTimePenalty(i.elapsedMs);
   const finalScore = Math.max(
     0,
     Math.round(gameScoreSum + BASE_CASE_SCORE - timePenalty),

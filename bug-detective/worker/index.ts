@@ -15,7 +15,11 @@
  *  OPTIONS *                            → CORS preflight
  */
 
+import { rankedRoute } from "./rankings";
+export { RankedBoard } from "./rankings";
+
 export interface Env {
+  RANKINGS?: DurableObjectNamespace;
   BUG_LB: KVNamespace;
 }
 
@@ -68,6 +72,18 @@ export default {
     const url = new URL(req.url);
     if (req.method === "OPTIONS") {
       return new Response(null, { headers: corsHeaders });
+    }
+
+    if (url.pathname.startsWith("/ranked/")) {
+      const route = rankedRoute(url.pathname);
+      if (!route) return new Response("unknown board", { status: 404, headers: corsHeaders });
+      if (!env.RANKINGS) return new Response("rankings unavailable", { status: 503, headers: corsHeaders });
+      const id = env.RANKINGS.idFromName(route.board + ":" + route.date);
+      const response = await env.RANKINGS.get(id).fetch(req);
+      const headers = new Headers(response.headers);
+      for (const [key, value] of Object.entries(corsHeaders)) headers.set(key, value);
+      headers.set("cache-control", "no-store");
+      return new Response(response.body, { status: response.status, headers });
     }
 
     if (url.pathname === "/seed" && req.method === "GET") {

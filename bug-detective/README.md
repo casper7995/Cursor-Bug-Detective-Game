@@ -6,7 +6,7 @@ Investigate one 3D desk per UTC day. Pin an observation and corroborate it with 
 
 - Vite 6 + TypeScript 5, Three.js (mesh primitives only — no GLTF)
 - Vitest for anomaly determinism + score math unit tests
-- Cloudflare Pages (`dist/`) + Worker + KV (leaderboard + daily seed)
+- Cloudflare Pages (`dist/`) + Worker with SQLite-backed Durable Objects for rankings and KV for historical boards
 - Procedural audio (8 SFX + slow synth pad — no shipped audio assets)
 
 ## Develop

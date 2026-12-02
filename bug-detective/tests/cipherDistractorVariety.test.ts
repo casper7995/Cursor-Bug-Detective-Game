@@ -5,18 +5,7 @@
  * tokens — so wrong picks are not random word salad relative to the case.
  */
 import { describe, expect, it } from "vitest";
-import * as fs from "node:fs";
-import * as path from "node:path";
-
-interface CipherEntry {
-  readonly id: string;
-  readonly runner: string;
-  readonly sentence: string;
-  readonly errand: string;
-  readonly tamper: string;
-  readonly correctChoice: string;
-  readonly distractorPool: readonly string[];
-}
+import { CASE_CATALOG, type CaseDescription } from "../src/game/caseCatalog";
 
 function significantTokens(s: string): Set<string> {
   const out = new Set<string>();
@@ -46,15 +35,10 @@ function tokenOverlapScore(
 }
 
 function plausibleDistractorCount(
-  entry: CipherEntry,
+  entry: CaseDescription,
   minScore: number,
 ): number {
-  const tokens = [
-    entry.runner,
-    entry.sentence,
-    entry.errand,
-    entry.tamper,
-  ] as const;
+  const tokens = Object.values(entry.gameClueWords);
   let count = 0;
   for (const d of entry.distractorPool) {
     if (tokenOverlapScore(d, entry.correctChoice, tokens) >= minScore) {
@@ -64,52 +48,12 @@ function plausibleDistractorCount(
   return count;
 }
 
-function parseAnomalies(): readonly CipherEntry[] {
-  const src = fs.readFileSync(
-    path.resolve(__dirname, "../src/scene/anomalies.ts"),
-    "utf8",
-  );
-  const entries: CipherEntry[] = [];
-  const anomalyRe =
-    /\{\s*id:\s*"([^"]+)",[\s\S]*?gameClueWords:\s*\{\s*runner:\s*"([^"]+)",\s*sentence:\s*"([^"]+)",\s*errand:\s*"([^"]+)",\s*tamper:\s*"([^"]+)",\s*\}[\s\S]*?correctChoice:\s*"([^"]+)",\s*distractorPool:\s*\[([\s\S]*?)\]/g;
-
-  for (const m of src.matchAll(anomalyRe)) {
-    const [, id, runner, sentence, errand, tamper, correctChoice, pool] = m;
-    if (
-      !id ||
-      !runner ||
-      !sentence ||
-      !errand ||
-      !tamper ||
-      !correctChoice ||
-      pool === undefined
-    )
-      continue;
-    const distractors: string[] = [];
-    for (const s of pool.matchAll(/"([^"]+)"/g)) {
-      if (s[1]) distractors.push(s[1]);
-    }
-    entries.push({
-      id,
-      runner,
-      sentence,
-      errand,
-      tamper,
-      correctChoice,
-      distractorPool: distractors,
-    });
-  }
-  return entries;
-}
-
-const ENTRIES = parseAnomalies();
-
 describe("cipher distractor variety (objective)", () => {
-  it("parses anomalies", () => {
-    expect(ENTRIES.length).toBeGreaterThanOrEqual(10);
+  it("covers the case catalog", () => {
+    expect(CASE_CATALOG.length).toBeGreaterThanOrEqual(10);
   });
 
-  for (const e of ENTRIES) {
+  for (const e of CASE_CATALOG) {
     it(`anomaly ${e.id}: ≥2 distractors share semantic tokens with case + cipher`, () => {
       const minScore = 1;
       const count = plausibleDistractorCount(e, minScore);

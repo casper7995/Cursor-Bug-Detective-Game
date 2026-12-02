@@ -9,75 +9,16 @@
  */
 import { describe, expect, it } from "vitest";
 
-// Import anomalies via a lightweight shim: the anomalies module pulls in
-// three.js texture builders at import time, which vitest's node env can't
-// load. So we duplicate just the cipher data here, and assert the source file
-// contains the same values via a structural regex sweep.
-import * as fs from "node:fs";
-import * as path from "node:path";
-
-interface CipherEntry {
-  readonly id: string;
-  readonly runner: string;
-  readonly sentence: string;
-  readonly errand: string;
-  readonly tamper: string;
-  readonly correctChoice: string;
-  readonly distractorPool: readonly string[];
-}
-
-function parseAnomalies(): readonly CipherEntry[] {
-  const src = fs.readFileSync(
-    path.resolve(__dirname, "../src/scene/anomalies.ts"),
-    "utf8",
-  );
-
-  // Match each anomaly literal: pull id, gameClueWords block, correctChoice,
-  // and distractorPool array. The rest of the anomaly object (apply, reveal,
-  // etc.) is ignored.
-  const entries: CipherEntry[] = [];
-  const anomalyRe =
-    /\{\s*id:\s*"([^"]+)",[\s\S]*?gameClueWords:\s*\{\s*runner:\s*"([^"]+)",\s*sentence:\s*"([^"]+)",\s*errand:\s*"([^"]+)",\s*tamper:\s*"([^"]+)",\s*\}[\s\S]*?correctChoice:\s*"([^"]+)",\s*distractorPool:\s*\[([\s\S]*?)\]/g;
-
-  for (const m of src.matchAll(anomalyRe)) {
-    const [, id, runner, sentence, errand, tamper, correctChoice, pool] = m;
-    if (
-      !id ||
-      !runner ||
-      !sentence ||
-      !errand ||
-      !tamper ||
-      !correctChoice ||
-      pool === undefined
-    )
-      continue;
-    const distractors: string[] = [];
-    for (const s of pool.matchAll(/"([^"]+)"/g)) {
-      if (s[1]) distractors.push(s[1]);
-    }
-    entries.push({
-      id,
-      runner,
-      sentence,
-      errand,
-      tamper,
-      correctChoice,
-      distractorPool: distractors,
-    });
-  }
-  return entries;
-}
-
-const ENTRIES = parseAnomalies();
+import { CASE_CATALOG } from "../src/game/caseCatalog";
 
 describe("clue cipher rubric", () => {
-  it("parses at least 10 anomalies from source", () => {
-    expect(ENTRIES.length).toBeGreaterThanOrEqual(10);
+  it("has at least 10 cases", () => {
+    expect(CASE_CATALOG.length).toBeGreaterThanOrEqual(10);
   });
 
-  for (const e of ENTRIES) {
+  for (const e of CASE_CATALOG) {
     describe(`anomaly ${e.id}`, () => {
-      const tokens = [e.runner, e.sentence, e.errand, e.tamper];
+      const tokens = Object.values(e.gameClueWords);
 
       it("each cipher token is 3–8 chars, A–Z only", () => {
         for (const t of tokens) {

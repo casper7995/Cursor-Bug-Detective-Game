@@ -48,3 +48,9 @@ export const SENTENCE_SCORE = {
 export function pickTimeoutForSlot(sentenceIdx: number): number {
   return Math.max(1.6, 3.0 * Math.pow(0.93, sentenceIdx));
 }
+
+export const SENTENCE_TIMING = {
+  intro: 0.95,
+  typing: 1.15,
+  reveal: 0.28,
+} as const;

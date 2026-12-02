@@ -8,3 +8,11 @@ compatibility_date = "2026-04-18"
 binding = "BUG_LB"
 id = "17b64d560ec84a4c90bb72809d596848"
 remote = true
+
+[[durable_objects.bindings]]
+name = "RANKINGS"
+class_name = "RankedBoard"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RankedBoard"]

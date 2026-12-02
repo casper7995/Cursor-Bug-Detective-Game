@@ -1,4 +1,4 @@
-import type { AnomalyId } from "../scene/anomalies";
+import type { AnomalyId } from "./caseCatalog";
 import type { NotebookState } from "./notebook";
 
 interface Evidence {

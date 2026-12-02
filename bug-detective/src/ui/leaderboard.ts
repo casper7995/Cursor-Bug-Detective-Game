@@ -1,4 +1,4 @@
-import type { LeaderboardEntry } from "../api/scoreClient";
+import type { RankedSnapshot } from "../api/rankedClient";
 import { formatTime } from "../game/timer";
 
 const STYLE_WRAP =
@@ -12,28 +12,22 @@ const STYLE_ROW_HIGHLIGHT = STYLE_ROW + "background:rgba(255,244,138,0.12);borde
 const STYLE_EMPTY =
   "color:#5a6580;font-style:italic;padding:8px 4px;font-size:13px;";
 
-export interface LeaderboardPanelView {
-  entries: readonly LeaderboardEntry[];
-  myRank: number | null;
-  myScore: number | null;
-}
-
-/** Builds an HTMLElement node — append it to the results panel slot. */
-export function renderLeaderboardPanel(view: LeaderboardPanelView): HTMLElement {
+export function renderLeaderboardPanel(board: RankedSnapshot | null, localOnly: boolean): HTMLElement {
   const wrap = document.createElement("div");
   wrap.style.cssText = STYLE_WRAP;
 
   const title = document.createElement("div");
   title.style.cssText = STYLE_TITLE;
-  title.textContent = "today's leaderboard";
+  title.textContent = "case leaderboard";
   wrap.appendChild(title);
 
-  if (view.entries.length === 0) {
+  if (localOnly || !board || !board.scores.length) {
     const empty = document.createElement("div");
     empty.style.cssText = STYLE_EMPTY;
-    empty.textContent = "no scores yet — be first.";
+    empty.textContent = localOnly ? "Local result. This run has no confirmed rank."
+      : !board ? "Leaderboard unavailable." : "No ranked scores yet.";
     wrap.appendChild(empty);
-    return wrap;
+    if (!board?.scores.length) return wrap;
   }
 
   const header = document.createElement("div");
@@ -45,38 +39,23 @@ export function renderLeaderboardPanel(view: LeaderboardPanelView): HTMLElement 
   }
   wrap.appendChild(header);
 
-  const top = view.entries.slice(0, 10);
-  for (let i = 0; i < top.length; i++) {
-    const e = top[i];
-    if (!e) continue;
-    const isMine = view.myRank != null && view.myRank === i + 1;
+  function appendEntry(rank: number, e: RankedSnapshot["scores"][number], mine: boolean) {
     const row = document.createElement("div");
-    row.style.cssText = isMine ? STYLE_ROW_HIGHLIGHT : STYLE_ROW;
-    appendCell(row, String(i + 1));
-    appendCell(row, e.name);
+    row.style.cssText = mine ? STYLE_ROW_HIGHLIGHT : STYLE_ROW;
+    appendCell(row, String(rank));
+    appendCell(row, mine ? e.name + " (you)" : e.name);
     appendCell(row, String(e.score));
     appendCell(row, String(e.cluesUsed));
     appendCell(row, formatTime(e.elapsedMs));
     wrap.appendChild(row);
   }
-
-  // If "my" rank is below the top 10, show a separator + my row.
-  if (view.myRank != null && view.myRank > 10) {
+  board.scores.forEach((e, i) => appendEntry(i + 1, e, board.mine?.entry.id === e.id));
+  if (board.mine && board.mine.rank > board.scores.length) {
     const sep = document.createElement("div");
     sep.style.cssText = "color:#5a6580;text-align:center;padding:4px 0;font-size:11px;";
     sep.textContent = "···";
     wrap.appendChild(sep);
-    const mine = view.entries[view.myRank - 1];
-    if (mine) {
-      const row = document.createElement("div");
-      row.style.cssText = STYLE_ROW_HIGHLIGHT;
-      appendCell(row, String(view.myRank));
-      appendCell(row, mine.name);
-      appendCell(row, String(mine.score));
-      appendCell(row, String(mine.cluesUsed));
-      appendCell(row, formatTime(mine.elapsedMs));
-      wrap.appendChild(row);
-    }
+    appendEntry(board.mine.rank, board.mine.entry, true);
   }
 
   return wrap;

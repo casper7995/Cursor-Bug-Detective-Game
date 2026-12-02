@@ -1,3 +1,4 @@
+import { TAMPER_TIMING } from "./types";
 /** Spot the Tampering — desk-mini session, restyled as a "Bugbot review". */
 
 import type { MiniGameOutcome } from "../types";
@@ -49,18 +50,18 @@ import {
 const W = RUNNER_DRAW.canvasW;
 const H = RUNNER_DRAW.canvasH;
 
-const INTRO_DURATION_S = 1.5;
+const INTRO_DURATION_S = TAMPER_TIMING.intro;
 /** How-to before the read beat (dismiss on click/keys or time). */
 const INSTRUCTIONS_MAX_S = 3.5;
 /** Quiet beat to read ORIGINAL / TONIGHT before timers start. */
-const READ_BEAT_S = 1.25;
+const READ_BEAT_S = TAMPER_TIMING.read;
 /** Per-call limit: must scan ORIGINAL + TONIGHT + Bugbot’s row claim, then act. */
-const CALL_DURATION_S = 4.25;
+const CALL_DURATION_S = TAMPER_TIMING.call;
 /** After Disagree → point: player already knows the real change; short tap window. */
-const POINT_DURATION_S = 2.25;
+const POINT_DURATION_S = TAMPER_TIMING.point;
 /** Long enough to read "Caught a confident lie!" + score-bit. Reviewer iter-X
  * flagged 0.6s as "barely long enough to register the +500 catch". */
-const VERDICT_FLASH_S = 1.2;
+const VERDICT_FLASH_S = TAMPER_TIMING.verdict;
 const RESULT_AUTOCLOSE_S = 3.2;
 /** Click-to-skip on the result card is disabled for this window so the
  *  teach line ("Real change: …") gets read before dismissal. T-7 follow-up
@@ -471,6 +472,7 @@ export class TamperSession {
         this.outcome = {
           clueToken: clueTokenForTamper(this.clueWord),
           score: result.score,
+          replay: { verdicts: [...this.verdicts], fractions: [...this.verdictTimeFracs] },
         };
       }
       return;

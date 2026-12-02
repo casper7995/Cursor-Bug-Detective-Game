@@ -38,8 +38,8 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "npm run dev -- --host 127.0.0.1 --port 5175 --strictPort",
-    url: "http://127.0.0.1:5175",
+    command: "node scripts/e2e-server.mjs",
+    url: "http://127.0.0.1:5175/__test_api__/seed",
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
   },

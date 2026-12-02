@@ -89,3 +89,11 @@ export const TAMPER_CALLS_PER_ROUND = 6;
 
 /** Minimum Agree/Disagree direction correct (of 6) to pin the desk clue. */
 export const TAMPER_CLUE_MIN_RIGHT_VERDICTS = 4;
+
+export const TAMPER_TIMING = {
+  intro: 1.5,
+  read: 1.25,
+  verdict: 1.2,
+  call: 4.25,
+  point: 2.25,
+} as const;

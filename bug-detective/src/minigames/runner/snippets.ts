@@ -5,7 +5,7 @@
 
 import type { AnomalyId } from "../../scene/anomalies";
 
-/** Must match `FONT_MONO` in runner `draw.ts` (used for width + on-screen snippets). */
+/** Display font for the code snippets drawn on platforms. */
 export const SNIPPET_MONO_FONT =
   "13px 'Cursor Mono', 'Berkeley Mono', ui-monospace, monospace";
 
@@ -104,53 +104,15 @@ export const ANOMALY_SNIPPETS: Record<AnomalyId, readonly string[]> = {
   ],
 };
 
-/**
- * Fallback widths (px) at 13px ui-monospace when `measureText` is
- * unavailable (e.g. unit tests). Computed by char count × ~7.85px since
- * the actual snippets all sit between 200 and 360px and a per-char
- * estimate is within ~10% of the real measurement.
- */
-function fallbackSnippetWidths(): readonly number[] {
-  return CODE_SNIPPETS.map((s) => Math.ceil(s.length * 7.85));
+// Plank width is collision geometry. Use the same 13px monospace advance
+// on every device and in the Worker that replays the course.
+function snippetWidth(text: string): number {
+  return Math.ceil(text.length * 7.85);
 }
 
-let measuredWidthsGeneric: readonly number[] | null = null;
-
-function measureWidthsGeneric(): readonly number[] {
-  if (typeof document === "undefined") return fallbackSnippetWidths();
-  const c = document.createElement("canvas");
-  const ctx = c.getContext("2d");
-  if (!ctx) return fallbackSnippetWidths();
-  ctx.font = SNIPPET_MONO_FONT;
-  return CODE_SNIPPETS.map((s) => Math.ceil(ctx.measureText(s).width));
-}
-
-const widthByText = new Map<string, number>();
-
-function measureTextWidth(text: string): number {
-  const hit = widthByText.get(text);
-  if (hit !== undefined) return hit;
-  if (typeof document === "undefined") {
-    const w = Math.ceil(text.length * 7.85);
-    widthByText.set(text, w);
-    return w;
-  }
-  const c = document.createElement("canvas");
-  const ctx = c.getContext("2d");
-  if (!ctx) {
-    const w = Math.ceil(text.length * 7.85);
-    widthByText.set(text, w);
-    return w;
-  }
-  ctx.font = SNIPPET_MONO_FONT;
-  const w = Math.ceil(ctx.measureText(text).width);
-  widthByText.set(text, w);
-  return w;
-}
-
+const genericWidths = CODE_SNIPPETS.map(snippetWidth);
 export function getSnippetWidths(): readonly number[] {
-  measuredWidthsGeneric ??= measureWidthsGeneric();
-  return measuredWidthsGeneric;
+  return genericWidths;
 }
 
 /** ~60% themed lines (embed anomaly keywords), rest generic filler. */
@@ -169,5 +131,5 @@ export function snippetWidthForPlankId(
   id: number,
   anomalyId: AnomalyId = "calendar-tomorrow",
 ): number {
-  return measureTextWidth(snippetTextForPlankId(id, anomalyId));
+  return snippetWidth(snippetTextForPlankId(id, anomalyId));
 }

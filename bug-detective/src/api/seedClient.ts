@@ -1,4 +1,4 @@
-const API = import.meta.env.VITE_LEADERBOARD_API ?? "";
+const API = import.meta.env?.VITE_LEADERBOARD_API ?? "";
 
 export function hasLeaderboardApi(): boolean {
   return Boolean(API && API.length > 1);

@@ -5,9 +5,7 @@ leaderboard **Worker**.
 
 ## Prerequisites
 
-- Cloudflare account with **Workers + KV** and a **Pages** project (create one
-  if you don't have one yet).
-- Cloudflare Workers + KV access (for the leaderboard).
+- Cloudflare account with Pages, Workers, SQLite-backed Durable Objects and KV.
 - `wrangler` CLI authenticated locally (`npx wrangler login`).
 
 ---
@@ -29,6 +27,8 @@ npx wrangler deploy
 #   https://bug-detective-api.<account>.workers.dev
 ```
 
+Deploy this Worker before rebuilding Pages. Wrangler applies the `RankedBoard` SQLite migration. The existing KV namespace serves historical boards.
+
 Smoke-test the endpoints:
 
 ```bash
@@ -37,8 +37,8 @@ WORKER=https://bug-detective-api.<account>.workers.dev
 curl "$WORKER/seed?date=2026-04-18"
 # → {"date":"2026-04-18","seed":1234567}
 
-curl "$WORKER/leaderboard?date=2026-04-18&puzzleId=bug-detective-v1"
-# → {"scores":[]}
+curl "$WORKER/ranked/daily/2026-04-18"
+# A new board returns {"scores":[],"mine":null}.
 ```
 
 CORS is permissive (`Access-Control-Allow-Origin: *`) so the client can
@@ -68,19 +68,16 @@ Once the deploy is green, browse the live URL and verify:
 
 - [ ] Title splash renders ("Bug Detective", animated emojis, CTA pulses).
 - [ ] Click → page-peel intro fires; mascot mid-flight reads as a chunky toy.
-- [ ] After landing: timer counts down from 1:30, status shows "find the bug".
-- [ ] Hover a desk prop → magnifying glass cursor + tooltip appears.
-- [ ] Press Enter / wait → answer panel appears with prompt + 3 choices.
-- [ ] Click an answer → results panel shows: headline, reveal text, score
-      stats, leaderboard panel, "tomorrow's bug in HH:MM:SS" countdown,
-      Share + Restart buttons.
+- [ ] Open the field notebook and pin the observation for the dated case.
+- [ ] Select the corroborating envelope record, or earn a clue at a station.
+- [ ] Choose **Make the call** and select the correct answer. The results show the reveal, score, clue count, elapsed time and the player's ranked row.
+- [ ] Replay the case. The notebook resets and the next ranked run gets a fresh ID.
 - [ ] Settings gear (top right) opens a panel with Sound toggle, hotkeys,
       About line.
 - [ ] DevTools Network tab shows the worker calls succeed (`/seed`,
-      `/leaderboard`, `POST /score`).
+      the ranked board’s `/start` and `/finish`). The confirmed leaderboard row is labeled “(you)”.
 - [ ] DevTools view-source shows the `vibej.am/2026/widget.js` script.
-- [ ] Mobile view (DevTools device toolbar, narrow + touch) shows the
-      "open on desktop" gate, NOT the game.
+- [ ] On a narrow touch viewport, choose **Play simplified** and complete the notebook flow.
 
 If any step fails, see [`bug-detective/README.md`](README.md) for the
 relevant module.

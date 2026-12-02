@@ -1,3 +1,4 @@
+import { SENTENCE_TIMING } from "./types";
 /** Finish the Sentence — desk mini, restyled as Cursor's Tab autocomplete. */
 
 import type { MiniGameOutcome } from "../types";
@@ -50,10 +51,10 @@ import {
 const W = RUNNER_DRAW.canvasW;
 const H = RUNNER_DRAW.canvasH;
 
-const INTRO_DURATION_S = 0.95;
-const TYPE_PER_SENTENCE_S = 1.15;
+const INTRO_DURATION_S = SENTENCE_TIMING.intro;
+const TYPE_PER_SENTENCE_S = SENTENCE_TIMING.typing;
 /** Brief post-pick flash so the commit feels weighty (S-14). */
-const REVEAL_FLASH_S = 0.28;
+const REVEAL_FLASH_S = SENTENCE_TIMING.reveal;
 /**
  * Generous hold so the player can read the full 8-sentence paragraph; the
  * pointerdown handler advances earlier on click. Reviewer iter-4 flagged
@@ -407,6 +408,9 @@ export class SentenceSession {
     const score =
       strength === "partial" ? Math.floor(result.score / 2) : result.score;
     this.outcome = {
+      replay: this.picks.map(({ color, sentenceIdx }) =>
+        color === "idle" ? -1 : this.template.slots[sentenceIdx]!.rowOrder.indexOf(color)
+      ),
       clueToken: clueTokenForSentence(this.clueWord),
       score,
     };

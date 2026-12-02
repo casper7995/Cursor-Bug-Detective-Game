@@ -1,5 +1,6 @@
 /** Cursor Agents lane defense — desk mini (notebook slot `errand`). */
 
+import { ReplayLog, type DefenseEvent } from "../../game/rankedReplay";
 import type { MiniGameOutcome } from "../types";
 import { CURSOR_AI } from "../../ui/cursorAiTheme";
 import { RUNNER_DRAW } from "../runner/sim";
@@ -91,6 +92,8 @@ export class ErrandSession {
     storageKey: "bd:miniTutorial:errand",
   });
 
+  private readonly replay = new ReplayLog<DefenseEvent>();
+
   constructor(opts: ErrandSessionOpts) {
     this.overlayCtx = opts.overlayCtx;
     this.getOverlayViewport = opts.getOverlayViewport;
@@ -159,6 +162,7 @@ export class ErrandSession {
     }
     const next = laneDefenseDeployToLane(this.rt, laneHit);
     if (next === this.rt) return false;
+    this.replay.append((["lane0", "lane1", "lane2"] as const)[laneHit]);
     this.rt = next;
     sfxErrandDispatch();
     const placed = this.rt.placed.find((p) => p.lane === laneHit)!;
@@ -227,6 +231,7 @@ export class ErrandSession {
 
       const queueHit = hitLaneDefenseQueueKind(p.x, p.y, this.rt);
       if (queueHit !== null) {
+        this.replay.append(queueHit);
         this.rt = laneDefensePromoteAgent(this.rt, queueHit);
         const label = AGENT_TRAY.find((a) => a.kind === queueHit)!.label;
         sfxErrandGrab();
@@ -281,6 +286,7 @@ export class ErrandSession {
       const heroPick = heroKeys[e.code];
       if (heroPick !== undefined) {
         const before = pickedAgent(this.rt)?.kind ?? null;
+        this.replay.append(heroPick);
         this.rt = laneDefensePromoteAgent(this.rt, heroPick);
         const def = AGENT_TRAY.find((a) => a.kind === heroPick)!;
         const entry = this.rt.queue.find((q) => q.kind === heroPick)!;
@@ -355,6 +361,7 @@ export class ErrandSession {
   }
 
   step(dtSec: number): void {
+    if (this.outcome) return;
     if (this.gate.isBlocking()) {
       this.draw();
       return;
@@ -370,6 +377,7 @@ export class ErrandSession {
         this.keyLaneFlashT = Math.max(0, this.keyLaneFlashT - dtSec);
         if (this.keyLaneFlashT <= 0) this.keyLaneFlash = null;
         const prevHp = this.rt.baseHealth;
+        if (dtSec > 0) this.replay.append(dtSec);
         this.rt = stepLaneDefenseRuntime(this.rt, dtSec);
         if (this.rt.baseHealth < prevHp) sfxErrandTrapPing();
         if (this.rt.defeated) {
@@ -401,6 +409,7 @@ export class ErrandSession {
     this.outcome = {
       clueToken: clueTokenForErrand(this.clueWord),
       score: laneDefenseDeskScore(this.rt),
+      replay: this.replay.snapshot(),
     };
   }
 
@@ -414,6 +423,7 @@ export class ErrandSession {
     this.outcome = {
       clueToken: clueTokenForErrand(this.clueWord),
       score: laneDefenseDeskScore(this.rt),
+      replay: this.replay.snapshot(),
     };
   }
 

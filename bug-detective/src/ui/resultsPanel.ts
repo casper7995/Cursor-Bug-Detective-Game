@@ -18,6 +18,7 @@ export interface ResultsView {
 export interface ResultsPanel {
   readonly element: HTMLElement;
   show(view: ResultsView): void;
+  update(view: ResultsView): void;
   hide(): void;
   onRestart(handler: () => void): void;
   onBackToDesk(handler: () => void): void;
@@ -139,7 +140,7 @@ export function createResultsPanel(container: HTMLElement): ResultsPanel {
   backDeskBtn.addEventListener("click", () => backToDeskHandler?.());
   shareBtn.addEventListener("click", () => shareHandler?.());
 
-  function show(view: ResultsView): void {
+  function update(view: ResultsView): void {
     headline.textContent = view.correct ? "you found it" : "wrong call";
     headline.style.color = view.correct ? "#7adf7a" : "#ff8a7a";
     reveal.textContent = view.revealText;
@@ -166,6 +167,10 @@ export function createResultsPanel(container: HTMLElement): ResultsPanel {
       breakdownLines.appendChild(row);
       breakdownWrap.style.display = "block";
     }
+  }
+
+  function show(view: ResultsView): void {
+    update(view);
     overlay.style.display = "flex";
     restartBtn.focus();
   }
@@ -191,6 +196,7 @@ export function createResultsPanel(container: HTMLElement): ResultsPanel {
   return {
     element: overlay,
     show,
+    update,
     hide,
     onRestart(h) {
       restartHandler = h;

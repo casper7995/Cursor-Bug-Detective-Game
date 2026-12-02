@@ -24,11 +24,7 @@ import { createAnswerPanel } from "./ui/answerPanel";
 import { createResultsPanel } from "./ui/resultsPanel";
 import { ANOMALIES, pickAnomaly, type PickedAnomaly } from "./scene/anomalies";
 import { fallbackSeed, fetchSeed, todayUtc } from "./api/seedClient";
-import {
-  fetchLeaderboard,
-  postScore,
-  RUNNER_PUZZLE_ID,
-} from "./api/scoreClient";
+import { beginRankedRun, dailyProof, finishRankedRun, getDailyBoard, type RankedSnapshot } from "./api/rankedClient";
 import { renderShareCard, tweetIntent, shareCardBlob } from "./ui/shareCard";
 import { renderLeaderboardPanel } from "./ui/leaderboard";
 import { createPostFx } from "./three/postFx";
@@ -45,7 +41,7 @@ import {
   sfxWrong,
   toggleMute,
 } from "./audio/audio";
-import { formatGameScoresDetail, GAME_SCORE_LABEL } from "./game/score";
+import { caseTimePenalty, GAME_SCORE_LABEL } from "./game/score";
 import {
   clearSessionScores,
   getSessionScoreboardView,
@@ -727,6 +723,10 @@ function bootGameInner(simplified: boolean, skipIntro: boolean): void {
 
   let runnerControls: ReturnType<typeof mountRunnerControls> | null = null;
   let runnerTutorial: HTMLElement | null = null;
+  let dailyRun: ReturnType<typeof beginRankedRun> = Promise.resolve(null);
+  let endlessRun: ReturnType<typeof beginRankedRun> = Promise.resolve(null);
+  let runnerLeaving = false;
+  const rankedEligible = seedOverride === null && !hashMatch;
   let runnerSession: RunnerSession | null = null;
   let runnerSurfaceRestore: (() => void) | null = null;
   let runnerOverlay: ReturnType<typeof createRunnerOverlay> | null = null;
@@ -827,16 +827,21 @@ function bootGameInner(simplified: boolean, skipIntro: boolean): void {
     cursorTracker.refreshLayout();
   }
 
-  async function endRunnerSessionAsync(_now: number): Promise<void> {
+  async function endRunnerSessionAsync(_now: number): Promise<boolean> {
+    runnerLeaving = true;
+    const current = runnerSession;
+    const round = dailyRun;
     if (runnerOverlay) {
       await runnerOverlay.fadeOut(180);
     }
+    if (runnerSession !== current || round !== dailyRun) return false;
     const ret = runnerCamReturn;
     runnerCamReturn = null;
     disposeRunnerVisuals();
     if (ret) {
       await cameraRig.scriptedTo(ret.pos, ret.look, 500);
     }
+    return round === dailyRun && !runnerSession;
   }
 
   function endDeskMiniFromOverlay(): void {
@@ -948,6 +953,8 @@ function bootGameInner(simplified: boolean, skipIntro: boolean): void {
     runnerOverlay?.dispose();
     removeRunnerTutorialOverlays();
 
+    runnerLeaving = false;
+    endlessRun = mode === "endless" && rankedEligible ? beginRankedRun(mode, targetDate) : Promise.resolve(null);
     runnerOverlay = createRunnerOverlay(root);
     runnerControls = mountRunnerControls(root, (action) => {
       if (action === Action.RunnerRetry) runnerSession?.restartSameMode();
@@ -1398,7 +1405,7 @@ function bootGameInner(simplified: boolean, skipIntro: boolean): void {
     mascotController.resetAt(mascot.group.position.clone(), 0);
   }
 
-  answerPanel.onSubmitChoice(({ correct }) => {
+  answerPanel.onSubmitChoice(({ correct, index }) => {
     sfxUiClick();
     state.submit(correct);
     answerPanel.hide();
@@ -1411,8 +1418,14 @@ function bootGameInner(simplified: boolean, skipIntro: boolean): void {
       // panel. Wrong answer resets streak to 0.
       const streak = recordRound(phase.correct);
       const showOutro = phase.correct && streak >= 3 && streak % 3 === 0;
+      const proof = phase.correct ? dailyProof(phase.notebook, picked.choices[index]!, evidence[picked.def.id].sources[0]) : null;
+      const board = proof ? finishRankedRun(dailyRun, readPlayerName(), proof).then(res => res ?? getDailyBoard(targetDate))
+        : getDailyBoard(targetDate);
+      dailyRun = Promise.resolve(null);
       const proceed = (): void => {
+        if (state.phase !== phase) return;
         showResults(
+          board,
           phase.score,
           phase.correct,
           clueCount(phase.notebook),
@@ -1424,20 +1437,6 @@ function bootGameInner(simplified: boolean, skipIntro: boolean): void {
         void showStreakOutro(document.body, streak).then(proceed);
       } else {
         proceed();
-      }
-      // Persist correct submissions to the worker (best-effort, no UI block).
-      if (phase.correct) {
-        void postScore({
-          date: targetDate,
-          score: phase.score,
-          cluesUsed: clueCount(phase.notebook),
-          elapsedMs: phase.elapsedMs,
-          name: readPlayerName(),
-          gameScoresDetail: formatGameScoresDetail(phase.breakdown),
-        }).then((res) => {
-          if (res)
-            console.info(`[bug-detective] posted score, rank=${res.rank}`);
-        });
       }
     }
   });
@@ -1472,13 +1471,14 @@ function bootGameInner(simplified: boolean, skipIntro: boolean): void {
 
   resultsPanel.onShare(async () => {
     if (!lastResults) return;
+    const shared = { ...lastResults };
     const card = renderShareCard({
-      score: lastResults.score,
+      score: shared.score,
       anomalyName: picked.def.correctChoice,
-      elapsedMs: lastResults.elapsedMs,
-      cluesUsed: lastResults.cluesUsed,
+      elapsedMs: shared.elapsedMs,
+      cluesUsed: shared.cluesUsed,
       dateUtc: targetDate,
-      rank: lastResults.rank,
+      rank: shared.rank,
     });
 
     // Try Web Share API with a PNG file first (modern Chrome/Safari iOS).
@@ -1490,7 +1490,7 @@ function bootGameInner(simplified: boolean, skipIntro: boolean): void {
       });
       const data: ShareData = {
         title: "Bug Detective",
-        text: `I scored ${lastResults.score} on Bug Detective (${targetDate}).`,
+        text: `I scored ${shared.score} on Bug Detective (${targetDate}).`,
         url: "https://vibej.am/2026/",
         files: [file],
       };
@@ -1504,13 +1504,14 @@ function bootGameInner(simplified: boolean, skipIntro: boolean): void {
       }
     }
     window.open(
-      tweetIntent(lastResults.score, targetDate),
+      tweetIntent(shared.score, targetDate),
       "_blank",
       "noopener",
     );
   });
 
   function showResults(
+    pendingBoard: Promise<RankedSnapshot | null>,
     score: number,
     correct: boolean,
     cluesUsed: number,
@@ -1534,33 +1535,19 @@ function bootGameInner(simplified: boolean, skipIntro: boolean): void {
       ...(correct && breakdown ? { breakdown } : {}),
     };
     resultsPanel.show(resultsView);
-    // Refresh the leaderboard slot async (worker round-trip).
-    void fetchLeaderboard(targetDate).then((entries) => {
-      // Find current player's rank in the freshly-fetched list. Match on
-      // score + cluesUsed + elapsedMs (server-side dedupes by ts which we
-      // don't know here, so this matches the "just-submitted" entry well
-      // enough for highlighting).
-      let myRank: number | null = null;
-      for (let i = 0; i < entries.length; i++) {
-        const e = entries[i];
-        if (
-          e &&
-          correct &&
-          e.score === score &&
-          e.cluesUsed === cluesUsed &&
-          e.elapsedMs === elapsedMs
-        ) {
-          myRank = i + 1;
-          break;
-        }
+    resultsPanel.setLeaderboardSlot(null);
+    const current = lastResults;
+    void pendingBoard.then(board => {
+      if (current !== lastResults) return;
+      if (board?.mine) {
+        const { entry, rank } = board.mine;
+        Object.assign(current, { rank, score: entry.score, cluesUsed: entry.cluesUsed, elapsedMs: entry.elapsedMs });
+        resultsPanel.update({
+          ...resultsView, ...entry, rank,
+          ...(breakdown ? { breakdown: { ...breakdown, timePenalty: caseTimePenalty(entry.elapsedMs) } } : {}),
+        });
       }
-      if (lastResults) lastResults.rank = myRank;
-      const node = renderLeaderboardPanel({
-        entries,
-        myRank,
-        myScore: correct ? score : null,
-      });
-      resultsPanel.setLeaderboardSlot(node);
+      resultsPanel.setLeaderboardSlot(renderLeaderboardPanel(board, correct && !board?.mine));
     });
   }
 
@@ -1569,6 +1556,7 @@ function bootGameInner(simplified: boolean, skipIntro: boolean): void {
     // keep visible here for skip-intro and any path that calls startInvestigating alone.
     diorama.caseFileSheet.visible = true;
     state.enterInvestigating(now);
+    dailyRun = rankedEligible ? beginRankedRun("daily", targetDate) : Promise.resolve(null);
     hud.element.inert = false;
     hud.element.style.opacity = "1";
     performance.mark("desk-interactive");
@@ -1965,7 +1953,7 @@ function bootGameInner(simplified: boolean, skipIntro: boolean): void {
       const walk = mascotController.step(introLandingFeet, dtSec, now);
       mascot.setStride(walk.stridePhase01, walk.strideIntensity);
     } else if (state.phase.kind === "runner") {
-      if (runnerSession && runnerOverlay && !runnerTutorial?.isConnected) {
+      if (runnerSession && runnerOverlay && !runnerLeaving && !runnerTutorial?.isConnected) {
         const mode = runnerSession.mode;
         if (runnerSession.isGameOver()) {
           if (mode === "endless") {
@@ -2016,6 +2004,7 @@ function bootGameInner(simplified: boolean, skipIntro: boolean): void {
             state.pinNotebookPage("runner", {
               clueToken: picked.def.gameClueWords.runner.toUpperCase(),
               gameScore: gs,
+              replay: runnerSession.replay(),
               solvedAtMs: tMs,
             });
             sfxClueFound();
@@ -2037,7 +2026,8 @@ function bootGameInner(simplified: boolean, skipIntro: boolean): void {
           if (runnerSession.isGameOver()) {
             runnerSession.exitFromGameOverToDesktop();
           } else {
-            void endRunnerSessionAsync(now).then(() => {
+            void endRunnerSessionAsync(now).then((returned) => {
+              if (!returned) return;
               const p = state.phase;
               const runnerUnlocked =
                 p.kind === "runner" && p.notebook.runner !== undefined;
@@ -2058,7 +2048,10 @@ function bootGameInner(simplified: boolean, skipIntro: boolean): void {
         const out = runnerSession.getOutcome();
         if (out) {
           const captured = out;
-          void endRunnerSessionAsync(now).then(() => {
+          const replay = runnerSession.replay();
+          const start = endlessRun;
+          void endRunnerSessionAsync(now).then((returned) => {
+            if (!returned) return;
             if (captured.kind === "daily_fail") {
               state.returnToInvestigatingFromRunner({});
               hud.setStatusText(
@@ -2076,23 +2069,10 @@ function bootGameInner(simplified: boolean, skipIntro: boolean): void {
               hud.setStatusText(
                 `endless complete — best ${captured.score}m${climbNew.newBest ? " · new climb best (session)" : ""} · click monitor (endless) · Shift+click (daily)`,
               );
-              void postScore(
-                {
-                  date: targetDate,
-                  score: Math.floor(captured.score),
-                  cluesUsed: 0,
-                  elapsedMs:
-                    state.phase.kind === "investigating"
-                      ? Math.floor(performance.now() - state.phase.startedAt)
-                      : 0,
-                  name: readPlayerName(),
-                },
-                RUNNER_PUZZLE_ID,
-              ).then((res) => {
-                if (!res) return;
-                hud.setStatusText(
-                  `endless complete — rank ${res.rank} · click monitor (endless) · Shift+click (daily)`,
-                );
+              const phase = state.phase;
+              if (replay) void finishRankedRun(start, readPlayerName(), { runner: replay }).then((res) => {
+                if (!res?.mine || state.phase !== phase) return;
+                hud.setStatusText(`endless complete — ${res.mine.entry.score}m · rank ${res.mine.rank} · click monitor (endless) · Shift+click (daily)`);
               });
             }
           });
@@ -2122,6 +2102,7 @@ function bootGameInner(simplified: boolean, skipIntro: boolean): void {
         state.pinNotebookPage(slot, {
           clueToken: out.clueToken,
           gameScore: out.score,
+          replay: out.replay,
           solvedAtMs: now,
         });
         if (state.phase.kind === "investigating") {

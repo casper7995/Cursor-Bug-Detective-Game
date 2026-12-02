@@ -1,5 +1,5 @@
 import { fallbackSeed, makeSeededRng } from "../api/seedClient";
-import type { AnomalyId } from "../scene/anomalies";
+import type { AnomalyId } from "./caseCatalog";
 
 // Version 2 starts on this UTC date. Keep this edition fixed for shared date links.
 const firstDay = Date.UTC(2026, 11, 2);

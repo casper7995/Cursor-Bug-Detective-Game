@@ -120,6 +120,7 @@ export function mountFieldNotebook(parent: HTMLElement, date: string, actions: A
           actions.linkRecord();
         } else {
           feedback.textContent = `The ${tab.toLowerCase()} has no entry that explains this detail. Try another record.`;
+          sources.querySelector("button")?.focus();
         }
       });
     }

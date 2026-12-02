@@ -58,8 +58,9 @@ async function resolveHoverPts(
   }, tags);
 }
 
-test.describe("Ralph-loop smoke (Chromium)", () => {
+test.describe("Desk and station smoke", () => {
   test.beforeEach(async ({ page }) => {
+    await page.route("https://vibej.am/**", route => route.abort());
     await page.addInitScript(() => {
       try {
         localStorage.setItem("bd:skip-intro", "1");

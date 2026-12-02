@@ -19,11 +19,18 @@ test("a lost finish acknowledgment retries the same run and displays the saved r
   await page.getByText("Search envelope records", { exact: true }).click();
   await page.getByRole("button", { name: "Dye rotation log" }).click();
   await page.getByRole("button", { name: "Make the call" }).click();
-  await page.getByRole("button", { name: /swirl runs backwards/i }).click();
+  const [acknowledgment] = await Promise.all([
+    page.waitForResponse(response =>
+      response.request().method() === "POST" && new URL(response.url()).pathname === board + "/finish"
+    ),
+    page.getByRole("button", { name: /swirl runs backwards/i }).click(),
+  ]);
+  expect(acknowledgment.ok()).toBe(true);
   await expect(page.getByText(/\(you\)$/)).toBeVisible();
   expect(finishes).toHaveLength(2);
   expect(finishes[0]).toBe(finishes[1]);
   const {runId} = JSON.parse(finishes[0]!);
+  expect((await acknowledgment.json()).mine.entry.id).toBe(runId);
   const {scores} = await (await page.request.get(board)).json();
   expect(scores.filter((entry: {id:string}) => entry.id === runId)).toHaveLength(1);
 });

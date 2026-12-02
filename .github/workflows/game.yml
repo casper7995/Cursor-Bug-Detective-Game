@@ -25,7 +25,16 @@ jobs:
       - if: matrix.browser == 'chromium'
         run: npm run build && bash scripts/check-jam-widget.sh
       - run: npx playwright install --with-deps ${{ matrix.browser }}
-      - run: npm run e2e -- --project=${{ matrix.browser }} --reporter=list,github
+      - name: Test the game in ${{ matrix.browser }}
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: xvfb-run -a npm run e2e -- --project=${{ matrix.browser }} --headed --workers=1 --reporter=list,github
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-failure-${{ matrix.browser }}
+          path: bug-detective/test-results
+          retention-days: 3
 
   safari:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/qa/ranked-')

@@ -10,6 +10,26 @@ leaderboard **Worker**.
 
 ---
 
+## Stage a release candidate
+
+From `bug-detective/`, deploy the named staging Worker first. Its bindings belong to the staging deployment. Wrangler provisions the staging KV namespace on first deploy.
+
+```bash
+npx wrangler deploy --config worker/wrangler.toml --env staging
+```
+
+Set `STAGING_WORKER` to the HTTPS URL printed by Wrangler. Set `PAGES_PROJECT` to the existing game's Pages project after checking its production branch with `npx wrangler pages project list`. Use a preview branch distinct from that production branch.
+
+```bash
+BUG_DETECTIVE_STAGING_API="$STAGING_WORKER" npx vitest run tests/stagingSmoke.test.ts
+VITE_LEADERBOARD_API="$STAGING_WORKER" npm run build
+npx wrangler pages deploy dist --project-name "$PAGES_PROJECT" --branch ranked-staging
+```
+
+The smoke test writes one labeled QA run to each staging board for December 2, 2026. It sends each finish twice, checks the confirmed score and row ID, and reads the public standings. Use the Pages preview URL for the [unaided phone playtest](PLAYTEST_LOG.md#deduction-playtest) and the browser checks. Open a fresh profile and confirm the preview sends requests to the staging Worker.
+
+After acceptance, deploy the production Worker and rebuild the same commit with the production API URL before publishing Pages. The preview build embeds the staging URL.
+
 ## 1. Deploy the Worker (leaderboard + seed)
 
 ```bash

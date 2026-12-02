@@ -20,3 +20,33 @@ jobs:
       - run: npm run build && bash scripts/check-jam-widget.sh
       - run: npx playwright install --with-deps chromium firefox webkit
       - run: npm run e2e -- --project=chromium --project=firefox --project=webkit
+
+  safari:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/qa/ranked-')
+    runs-on: macos-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: bug-detective
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: bug-detective/package-lock.json
+      - run: npm ci
+      - name: Complete a ranked case in Safari
+        run: |
+          sudo safaridriver --enable
+          safaridriver --port 4444 > "$RUNNER_TEMP/safaridriver.log" 2>&1 &
+          driver_pid=$!
+          node scripts/e2e-server.mjs > "$RUNNER_TEMP/game.log" 2>&1 &
+          game_pid=$!
+          trap 'kill "$driver_pid" "$game_pid" 2>/dev/null || true' EXIT
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:4444/status
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:5175/__test_api__/seed
+          node scripts/safari-smoke.mjs
+      - name: Show service errors
+        if: failure()
+        run: cat "$RUNNER_TEMP/safaridriver.log" "$RUNNER_TEMP/game.log" || true

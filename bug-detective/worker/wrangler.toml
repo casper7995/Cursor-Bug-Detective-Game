@@ -16,3 +16,19 @@ class_name = "RankedBoard"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["RankedBoard"]
+
+# Named deployment with its own SQLite database and KV namespace.
+[env.staging]
+name = "bug-detective-api-staging"
+workers_dev = true
+
+[[env.staging.kv_namespaces]]
+binding = "BUG_LB"
+
+[[env.staging.durable_objects.bindings]]
+name = "RANKINGS"
+class_name = "RankedBoard"
+
+[[env.staging.migrations]]
+tag = "v1"
+new_sqlite_classes = ["RankedBoard"]

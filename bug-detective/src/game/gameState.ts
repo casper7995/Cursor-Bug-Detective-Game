@@ -82,6 +82,7 @@ export class GameState {
     } else if (this.phase.kind === "runner") {
       this.phase = {
         ...this.phase,
+        monitorDailyClear: this.phase.monitorDailyClear || slot === "runner",
         notebook: { ...this.phase.notebook, [slot]: page },
       };
     }

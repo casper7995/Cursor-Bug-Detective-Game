@@ -1,11 +1,16 @@
-# Bug Detective — Cross-browser audit (Day 10)
+# Bug Detective browser checks
 
-This is a code-level compatibility audit performed against the latest
-desktop versions of Chrome, Safari, and Firefox (as of Apr 2026). Live
-matrix testing on Safari + Firefox is the user's job (see
-`DEPLOY.md` § 3); this audit catches the issues we know to expect.
+## Ranked release candidate, December 2, 2026
 
-## Audit results & fixes applied
+| Browser | Build and backend | Observed result |
+| --- | --- | --- |
+| Safari 27.2, macOS | GitHub-hosted Mac, Vite and local workerd | A fresh session opened the desk, pinned the observation, picked the record and made the correct call. Safari displayed the confirmed leaderboard row. [Safari job](https://github.com/casper7995/Cursor-Bug-Detective-Game/actions/runs/46896143474/job/143512942755) |
+| Firefox ESR 153.5.1, Debian | Production frontend bundle and a local Wrangler staging Worker on separate origins | A fresh session completed the daily case. A runner session collected the daily clue, continued to game over, opened endless mode and banked a 160 m climb. The HUD rank and stored run ID matched the Worker response. |
+
+Both sessions used scripted inputs. The hosted Cloudflare checks and the unaided physical-phone playtest are pending. [Release procedure](DEPLOY.md)
+
+## April 2026 code audit
+
 
 ### ✅ Audio API
 

@@ -34,6 +34,16 @@ describe("notebook gating", () => {
     expect(g.phase.kind).toBe("answering");
   });
 
+  it("keeps endless unlocked when a player earns the daily clue and exits at game over", () => {
+    const game = new GameState();
+    game.enterInvestigating(0);
+    expect(game.enterRunner(1, "endless")).toBe(false);
+    expect(game.enterRunner(2, "daily")).toBe(true);
+    game.pinNotebookPage("runner", { clueToken: "SPIRAL", gameScore: 750, solvedAtMs: 8000 });
+    game.returnToInvestigatingFromRunner({});
+    expect(game.enterRunner(9000, "endless")).toBe(true);
+  });
+
   it("allows daily runner again after monitor clear and resumes desk from results", () => {
     const g = new GameState();
     const t0 = 5000;

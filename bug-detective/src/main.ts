@@ -2028,12 +2028,7 @@ function bootGameInner(simplified: boolean, skipIntro: boolean): void {
           } else {
             void endRunnerSessionAsync(now).then((returned) => {
               if (!returned) return;
-              const p = state.phase;
-              const runnerUnlocked =
-                p.kind === "runner" && p.notebook.runner !== undefined;
-              const phase = state.returnToInvestigatingFromRunner(
-                runnerUnlocked ? { monitorDailyClear: true } : {},
-              );
+              const phase = state.returnToInvestigatingFromRunner({});
               if (phase?.monitorDailyClear) {
                 hud.setStatusText(
                   "Shift+click monitor — daily practice · click monitor — endless",
@@ -2053,9 +2048,11 @@ function bootGameInner(simplified: boolean, skipIntro: boolean): void {
           void endRunnerSessionAsync(now).then((returned) => {
             if (!returned) return;
             if (captured.kind === "daily_fail") {
-              state.returnToInvestigatingFromRunner({});
+              const phase = state.returnToInvestigatingFromRunner({});
               hud.setStatusText(
-                "runner failed — sweep the desk again or click monitor to retry the clue run",
+                phase?.monitorDailyClear
+                  ? "runner clue secured · click monitor for endless · Shift+click for daily practice"
+                  : "runner failed — sweep the desk again or click monitor to retry the clue run",
               );
             } else {
               const climbNew = recordRunnerEndlessClimb(

@@ -19,7 +19,7 @@ test("fresh title handles a real WebGL initialization failure", async ({ page })
 
 for (const touch of [false, true]) {
   test.describe(touch ? "touch" : "keyboard", () => {
-    test.use({ hasTouch: touch, viewport: touch ? { width: 390, height: 844 } : { width: 1100, height: 720 } });
+    test.use({ hasTouch: touch, viewport: touch ? { width: 360, height: 640 } : { width: 1100, height: 720 } });
     test("earn evidence, make a call, and replay with an empty notebook", async ({ page }) => {
       const errors: string[] = [];
       page.on("pageerror", error => errors.push(error.message));
@@ -61,6 +61,11 @@ for (const touch of [false, true]) {
       await expect(answer).toBeVisible();
       await activate(answer);
       await expect(page.getByText("you found it", { exact: true })).toBeVisible();
+      if (touch) {
+        const rankedName = page.getByText(/\(you\)$/);
+        await expect(rankedName).toBeVisible();
+        expect(await rankedName.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+      }
       await activate(page.getByRole("button", { name: "play again" }));
       await expect(call).toBeDisabled();
       await expect(prop).toBeHidden();

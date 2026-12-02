@@ -6,7 +6,7 @@ const STYLE_WRAP =
 const STYLE_TITLE =
   "font:600 12px ui-sans-serif,system-ui,sans-serif;text-transform:uppercase;letter-spacing:0.06em;color:#8696b6;margin:0 0 8px;";
 const STYLE_ROW =
-  "display:grid;grid-template-columns:28px 1fr 64px 56px 64px;gap:8px;padding:5px 4px;border-radius:6px;align-items:center;";
+  "display:grid;grid-template-columns:22px minmax(0,1fr) 42px 34px 58px;gap:clamp(3px,1vw,8px);padding:5px 4px;border-radius:6px;align-items:center;";
 const STYLE_HEADER_ROW = STYLE_ROW + "color:#5a6580;font-size:11px;text-transform:uppercase;letter-spacing:0.05em;";
 const STYLE_ROW_HIGHLIGHT = STYLE_ROW + "background:rgba(255,244,138,0.12);border:1px solid rgba(255,244,138,0.3);";
 const STYLE_EMPTY =
@@ -43,7 +43,9 @@ export function renderLeaderboardPanel(board: RankedSnapshot | null, localOnly: 
     const row = document.createElement("div");
     row.style.cssText = mine ? STYLE_ROW_HIGHLIGHT : STYLE_ROW;
     appendCell(row, String(rank));
-    appendCell(row, mine ? e.name + " (you)" : e.name);
+    const name = appendCell(row, mine ? e.name + " (you)" : e.name);
+    name.style.whiteSpace = "normal";
+    name.style.overflowWrap = "anywhere";
     appendCell(row, String(e.score));
     appendCell(row, String(e.cluesUsed));
     appendCell(row, formatTime(e.elapsedMs));
@@ -61,7 +63,7 @@ export function renderLeaderboardPanel(board: RankedSnapshot | null, localOnly: 
   return wrap;
 }
 
-function appendCell(row: HTMLElement, text: string): void {
+function appendCell(row: HTMLElement, text: string): HTMLSpanElement {
   const c = document.createElement("span");
   c.textContent = text;
   c.style.color = "#e8efff";
@@ -71,5 +73,6 @@ function appendCell(row: HTMLElement, text: string): void {
   c.style.textOverflow = "ellipsis";
   c.style.whiteSpace = "nowrap";
   row.appendChild(c);
+  return c;
 }
 

@@ -4,6 +4,10 @@ permissions:
   contents: read
 jobs:
   game:
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -16,10 +20,12 @@ jobs:
           cache: npm
           cache-dependency-path: bug-detective/package-lock.json
       - run: npm ci
-      - run: npm test
-      - run: npm run build && bash scripts/check-jam-widget.sh
-      - run: npx playwright install --with-deps chromium firefox webkit
-      - run: npm run e2e -- --project=chromium --project=firefox --project=webkit
+      - if: matrix.browser == 'chromium'
+        run: npm test
+      - if: matrix.browser == 'chromium'
+        run: npm run build && bash scripts/check-jam-widget.sh
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: npm run e2e -- --project=${{ matrix.browser }} --reporter=list,github
 
   safari:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/qa/ranked-')

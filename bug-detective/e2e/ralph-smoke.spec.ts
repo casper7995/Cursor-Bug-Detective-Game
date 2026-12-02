@@ -134,7 +134,7 @@ test.describe("Ralph-loop smoke (Chromium)", () => {
 
     const env = hoverPts["evidence-envelope"]!;
     await page.mouse.click(env.x, env.y);
-    await page.waitForTimeout(4500);
+    await expect(page.locator(".bd-runner")).toBeVisible({ timeout: 20_000 });
     await page.keyboard.press("Escape");
     await expect(page.locator("#hud")).toBeVisible();
 

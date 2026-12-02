@@ -81,6 +81,10 @@ export class InputManager {
     return false;
   }
 
+  press(action: ActionName): void {
+    this.justPressed.add(action);
+  }
+
   consumePress(action: ActionName): boolean {
     if (!this.justPressed.has(action)) return false;
     this.justPressed.delete(action);
@@ -90,6 +94,9 @@ export class InputManager {
   private readonly onKeyDown = (e: KeyboardEvent): void => {
     if (e.repeat) return;
     if (this.suppressGameKeys) return;
+    if (e.target instanceof Element && e.target.closest("select,input,textarea")) return;
+    if ((e.code === "Enter" || e.code === "Space") &&
+        e.target instanceof Element && e.target.closest("button,summary,a")) return;
     this.codesDown.add(e.code);
     const acts = this.codeToActions.get(e.code);
     if (acts) {

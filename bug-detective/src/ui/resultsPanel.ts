@@ -162,11 +162,12 @@ export function createResultsPanel(container: HTMLElement): ResultsPanel {
       const row = document.createElement("span");
       row.style.cssText = STYLE_BREAKDOWN_LINE;
       row.textContent =
-        "Wrong call drops the final score to zero. Gather all four clues and trust the desk.";
+        "Review the observation and station record, then try the case again.";
       breakdownLines.appendChild(row);
       breakdownWrap.style.display = "block";
     }
     overlay.style.display = "flex";
+    restartBtn.focus();
   }
 
   function hide(): void {

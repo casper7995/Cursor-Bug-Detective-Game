@@ -1,13 +1,6 @@
 # Bug Detective
 
-Find the bug. 90 seconds. Daily case. Vibe Jam 2026 entry.
-
-You are a 3D cursor mascot. The page you load *becomes* the game in the first
-15 seconds. You investigate one hand-crafted desktop diorama for ~90 seconds,
-find the anomaly, pick the bug from 3 choices, get scored. New anomaly each day
-(daily seed). Leaderboard for jam-week voter retention.
-
-Submission: <https://vibej.am/2026/> — deadline **2026-05-01 13:37 UTC**.
+Investigate one 3D desk per UTC day. Pin an observation and corroborate it with an envelope record or an arcade clue, then choose among four explanations. See the [game overview](../README.md) for scoring and replay rules.
 
 ## Stack
 

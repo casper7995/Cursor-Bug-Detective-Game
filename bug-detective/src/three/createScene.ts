@@ -18,11 +18,7 @@ export class WebGLUnsupportedError extends Error {
   }
 }
 
-export function createSceneBundle(container: HTMLElement): SceneBundle {
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x14141c);
-  scene.fog = new THREE.Fog(0x14141c, 28, 90);
-
+export function createRenderer(options: THREE.WebGLRendererParameters): THREE.WebGLRenderer {
   // QA / automated smoke: `?forceNoWebGL=1` throws the same error path as a
   // real WebGL failure so the WebGL fallback card can be exercised in CI.
   if (new URLSearchParams(window.location.search).get("forceNoWebGL") === "1") {
@@ -33,10 +29,19 @@ export function createSceneBundle(container: HTMLElement): SceneBundle {
   // browsers without WebGL (very old Safari, locked-down enterprise).
   let renderer: THREE.WebGLRenderer;
   try {
-    renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer = new THREE.WebGLRenderer(options);
   } catch {
     throw new WebGLUnsupportedError();
   }
+  return renderer;
+}
+
+export function createSceneBundle(container: HTMLElement): SceneBundle {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x14141c);
+  scene.fog = new THREE.Fog(0x14141c, 28, 90);
+
+  const renderer = createRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(container.clientWidth, container.clientHeight);
   renderer.shadowMap.enabled = true;

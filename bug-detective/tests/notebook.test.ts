@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { GameState } from "../src/game/gameState";
 
 describe("notebook gating", () => {
-  it("submit is blocked until all four pages are pinned", () => {
+  it("arcade evidence alone cannot unlock the accusation", () => {
     const g = new GameState();
     const t0 = 1000;
     g.enterInvestigating(t0);
@@ -28,7 +28,9 @@ describe("notebook gating", () => {
       gameScore: 100,
       solvedAtMs: t0,
     });
-    expect(g.enterAnswering(t0 + 300)).toBe(true);
+    expect(g.enterAnswering(t0 + 300)).toBe(false);
+    g.pinObservation("The dye changes direction.");
+    expect(g.enterAnswering(t0 + 301)).toBe(true);
     expect(g.phase.kind).toBe("answering");
   });
 

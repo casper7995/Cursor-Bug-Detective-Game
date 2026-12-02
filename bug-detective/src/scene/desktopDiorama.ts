@@ -65,7 +65,7 @@ const WOOD_DARK = 0x4a3320;
 const PLASTIC = 0x1a1d24;
 const STICKY = 0xfff48a;
 
-export function createDesktopDiorama(): DioramaObjects {
+export function createDesktopDiorama(caseDate = new Date()): DioramaObjects {
   const root = new THREE.Group();
   root.name = "diorama";
 
@@ -344,7 +344,7 @@ export function createDesktopDiorama(): DioramaObjects {
   // ---- Calendar (small standing card) ------------------------------
   // Position from shared layout (`deskLayout`) — right side, clear of intro lane.
   const calPos = DESK_PROP_POSITIONS.calendar;
-  const calendarTex = makeCalendarTexture(formatToday());
+  const calendarTex = makeCalendarTexture(calendarDate(caseDate));
   const calendar = new THREE.Mesh(
     new THREE.PlaneGeometry(0.7, 0.5),
     new THREE.MeshBasicMaterial({ map: calendarTex, side: THREE.DoubleSide }),
@@ -818,8 +818,7 @@ export function createDesktopDiorama(): DioramaObjects {
 
 // ---- Texture builders -----------------------------------------------
 
-function formatToday(): { day: number; month: string } {
-  const d = new Date();
+export function calendarDate(d: Date): { day: number; month: string } {
   const months = [
     "JAN",
     "FEB",
@@ -834,7 +833,7 @@ function formatToday(): { day: number; month: string } {
     "NOV",
     "DEC",
   ];
-  return { day: d.getDate(), month: months[d.getMonth()] ?? "—" };
+  return { day: d.getUTCDate(), month: months[d.getUTCMonth()] ?? "—" };
 }
 
 export function makeCalendarTexture(d: {

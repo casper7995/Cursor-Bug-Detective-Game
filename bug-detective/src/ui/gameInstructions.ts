@@ -3,7 +3,7 @@
  */
 
 export const CASE_FILE_TAGLINE =
-  "Confidential · scan the desk, collect four clues, then make the call";
+  "Confidential · pin a detail, check a record, then make the call";
 
 /**
  * Drawn on the case-file peel texture and 3D desk sheet — short and
@@ -13,8 +13,8 @@ export const CASE_FILE_TAGLINE =
 export const CASE_FILE_BODY_LINES: readonly string[] = [
   "HOW TO PLAY",
   "• Scan the desk — one prop is wrong today.",
-  "• Open four stations to fill your clue board.",
-  "• Make the call when Evidence hits 4/4.",
+  "• Open Inspect desk and pin an observation.",
+  "• Check a record or earn one station clue.",
   "",
   "Peel the page, then hunt the live bug.",
 ];
@@ -31,13 +31,13 @@ export const HOWTO_MODAL_STEPS: readonly {
     icon: "🔎",
   },
   {
-    title: "Gather four clues",
-    body: "Open the monitor, envelope, reagent tray, and lamp. Each one pays out a clue word when you solve its mini-puzzle.",
+    title: "Corroborate your observation",
+    body: "Search the envelope records in the notebook. Pick the source that can explain what you saw, or solve any arcade station to uncover its evidence.",
     icon: "📎",
   },
   {
     title: "Make the call",
-    body: "Once Evidence is full, open the answer panel and pick the anomaly you actually saw on the desk.",
+    body: "With both pieces of evidence, open the answer panel and pick the anomaly you actually saw on the desk.",
     icon: "✓",
   },
   {

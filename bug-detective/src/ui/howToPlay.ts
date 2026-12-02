@@ -40,7 +40,7 @@ export async function showHowToPlay(
     inner.innerHTML = `
       <h2 id="bd-howto-title" class="bd-howto__h2">How to play</h2>
       <p class="bd-howto__lede">
-        One prop on the desk is wrong today. Use the four clue stations to prove which one.
+        One prop on the desk is wrong today. Pin a detail and use a station record to prove what happened.
       </p>
       <ol class="bd-howto__steps">
         ${HOWTO_MODAL_STEPS.map(

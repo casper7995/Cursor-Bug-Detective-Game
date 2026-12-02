@@ -1,6 +1,6 @@
 /**
  * Final-call panel: a multiple-choice case file. Player picks the line
- * consistent with all four cipher clues. Esc / "Back to desk" returns
+ * consistent with the pinned evidence. Esc / "Back to desk" returns
  * to investigating (notebook preserved) so the panel never traps players.
  */
 
@@ -66,7 +66,7 @@ export function createAnswerPanel(container: HTMLElement): AnswerPanel {
 
   const subEl = document.createElement("p");
   subEl.style.cssText = STYLE_SUB;
-  subEl.textContent = "One line is consistent with every cipher you cracked.";
+  subEl.textContent = "Choose the explanation that fits your observation and the station record.";
   panel.appendChild(subEl);
 
   const evidenceEl = document.createElement("p");
@@ -150,7 +150,7 @@ export function createAnswerPanel(container: HTMLElement): AnswerPanel {
     promptEl.textContent = args.prompt;
     if (args.evidenceLine && args.evidenceLine.length > 0) {
       evidenceEl.style.display = "";
-      evidenceEl.textContent = `cipher · ${args.evidenceLine}`;
+      evidenceEl.textContent = `${args.evidenceLine}`;
     } else {
       evidenceEl.style.display = "none";
       evidenceEl.textContent = "";
@@ -162,6 +162,7 @@ export function createAnswerPanel(container: HTMLElement): AnswerPanel {
     });
     setFormHint(null);
     overlay.style.display = "flex";
+    choiceList.querySelector("button")?.focus();
   }
 
   function hide(): void {

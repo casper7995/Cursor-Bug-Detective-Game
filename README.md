@@ -1,12 +1,16 @@
 # Bug Detective
 
-**Bug Detective** is a browser game made for [Vibe Jam 2026](https://vibej.am/2026/): a lighthearted twist on debugging where *you* are a small cursor-shaped mascot hunting a fake “bug” hidden in a desk scene before the timer runs out.
+**Bug Detective** is a browser mystery made for [Vibe Jam 2026](https://vibej.am/2026/). A cursor detective investigates one unusual detail on a hand-built 3D desk each day.
 
-## What you do
+## How to play
 
-You land on one hand-built 3D desktop diorama—a monitor, mug, clues, sticky notes, and other props arranged like a messy workspace. Your job is to **spot what feels wrong**, **inspect the props** (hover and zoom-style looks at the suspicious bits), and **gather cipher-style clues** from a few themed minigames tied to desk objects (code runner, word puzzle, lane defense sketch, tamper-call rhythm). When you have enough evidence, you **pick the bug from three multiple-choice answers** and get a score for speed and how little you leaned on hints. The anomaly **rotates daily** from a shared seed, so everyone gets the same “case” for that day—handy for jam voting and leaderboards—while optional endless runs add a score-chasing arcade layer.
+1. Open **Inspect desk**, examine props, and pin an unusual observation.
+2. Search the envelope records for a source that explains the observation, or earn a clue in any of the four arcade stations.
+3. Choose **Make the call** and select one of four explanations. The results show how the physical evidence and record fit together.
 
-Under the hood it is a **single polished case loop** (~90 seconds of pressure once you are in), **procedural audio** (no shipped music files), and a **Cloudflare Worker** that serves the daily seed and optional leaderboard posts when configured.
+The investigation is untimed. A correct call earns 1,000 base points plus one quarter of each station's arcade score, minus 25 points per full minute spent investigating. A wrong call scores zero. Extra stations offer bonus points and the monitor has an endless mode.
+
+Cases use UTC dates. From December 2, 2026 the game follows a fixed ten-case rotation. Earlier date links use the original seeded case selection. The updated rules post to a separate daily leaderboard. The desk and daily case work without a configured leaderboard API.
 
 ## Tech (for builders)
 

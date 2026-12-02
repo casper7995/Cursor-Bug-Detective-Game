@@ -1,18 +1,10 @@
+import { canAccuse } from "./deduction";
 import { computeScore, type GameScoreBreakdown } from "./score";
 import type { NotebookPage, NotebookSlot, NotebookState } from "./notebook";
 
 export type { NotebookPage, NotebookSlot, NotebookState } from "./notebook";
 
 export type RunnerMode = "daily" | "endless";
-
-function notebookComplete(nb: NotebookState): boolean {
-  return (
-    nb.runner !== undefined &&
-    nb.sentence !== undefined &&
-    nb.errand !== undefined &&
-    nb.tamper !== undefined
-  );
-}
 
 export type Phase =
   | { kind: "intro" }
@@ -66,6 +58,20 @@ export class GameState {
     };
   }
 
+  pinObservation(observation: string): void {
+    const p = this.phase;
+    if (p.kind === "investigating") {
+      this.phase = { ...p, notebook: { ...p.notebook, observation } };
+    }
+  }
+
+  linkRecord(): void {
+    const p = this.phase;
+    if (p.kind === "investigating" && p.notebook.observation) {
+      this.phase = { ...p, notebook: { ...p.notebook, record: true } };
+    }
+  }
+
   /** Pin or replace a notebook page while investigating or in runner pre-return. */
   pinNotebookPage(slot: NotebookSlot, page: NotebookPage): void {
     if (this.phase.kind === "investigating") {
@@ -112,10 +118,10 @@ export class GameState {
     return nextPhase;
   }
 
-  /** Opens the answer panel — only when all four evidence pages are pinned. */
+  /** Opens the answer panel — with a desk observation and corroborating evidence. */
   enterAnswering(now: number): boolean {
     if (this.phase.kind !== "investigating") return false;
-    if (!notebookComplete(this.phase.notebook)) return false;
+    if (!canAccuse(this.phase.notebook)) return false;
     const inv = this.phase;
     const elapsedMs = Math.max(0, now - inv.startedAt);
     this.phase = {
@@ -172,7 +178,7 @@ export class GameState {
     const p = this.phase;
     this.phase = {
       kind: "investigating",
-      startedAt: now,
+      startedAt: now - p.elapsedMs,
       notebook: p.notebook,
       monitorDailyClear: p.monitorDailyClear,
     };

@@ -9,12 +9,13 @@
  * the audio context (browsers require it) and the choreographed intro.
  */
 
+import { createRenderer } from "../three/createScene";
 import * as THREE from "three";
 import { createMascotMesh } from "../cursor/mascotMesh";
 
 export interface TitleSplash {
   /** Resolves once the user dismisses the splash. */
-  readonly ready: Promise<void>;
+  readonly ready: Promise<boolean>;
 }
 
 const SPLASH_W = 280;
@@ -46,13 +47,14 @@ export function showTitleSplash(container: HTMLElement): TitleSplash {
     <div class="bd-title__inner">
       <canvas class="bd-title__stage" aria-hidden="true"></canvas>
       <h1 class="bd-title__h1">Bug Detective</h1>
-      <p class="bd-title__introcue">One desk. One wrong prop. Four clue sources before the final call.</p>
-      <p class="bd-title__roadmap">Lift the case file, scan the desk, clear the <strong>monitor, envelope, reagent tray, and lamp</strong>, then use those cipher words to <strong>make the call</strong>.</p>
+      <p class="bd-title__introcue">One desk. One wrong prop. What can you prove?</p>
+      <p class="bd-title__roadmap">Pin an unusual detail. Check a station record. Make the call.</p>
       <p class="bd-title__cta">Click to lift the case file</p>
+      <button type="button" class="bd-start-desk">Go straight to desk</button>
       <p class="bd-title__hint">Vibe Jam 2026 · desktop detective puzzle</p>
     </div>
   `;
-  container.appendChild(overlay);
+
 
   /** Dismiss is blocked until intro choreography finishes (unless Escape). */
   let introDone = false;
@@ -74,7 +76,7 @@ export function showTitleSplash(container: HTMLElement): TitleSplash {
     canvas.style.width = `${SPLASH_W}px`;
     canvas.style.height = `${SPLASH_H}px`;
 
-    const renderer = new THREE.WebGLRenderer({
+    const renderer = createRenderer({
       canvas,
       alpha: true,
       antialias: true,
@@ -215,11 +217,12 @@ export function showTitleSplash(container: HTMLElement): TitleSplash {
     markIntroReady();
   }
 
-  const ready = new Promise<void>((resolve) => {
+  container.appendChild(overlay);
+  const ready = new Promise<boolean>((resolve) => {
     let dismissed = false;
     const dismiss = (label: string): void => {
       if (dismissed) return;
-      if (!introDone && label !== "escape") {
+      if (!introDone && label !== "escape" && label !== "desk") {
         if (!loggedDismissBlocked) {
           loggedDismissBlocked = true;
           console.info(
@@ -236,7 +239,7 @@ export function showTitleSplash(container: HTMLElement): TitleSplash {
       // doesn't need a long fade-out before the original page-peel reveal.
       window.setTimeout(() => {
         overlay.remove();
-        resolve();
+        resolve(label === "desk");
       }, 220);
       teardown();
     };
@@ -247,11 +250,15 @@ export function showTitleSplash(container: HTMLElement): TitleSplash {
     // path: events are dispatched here BEFORE any element handler can
     // stopPropagation. We listen for several event types so whichever
     // the host browser emits will fire dismiss.
-    const onPointerDown = (): void => dismiss("pointerdown");
-    const onMouseDown = (): void => dismiss("mousedown");
-    const onClick = (): void => dismiss("click");
-    const onTouchStart = (): void => dismiss("touchstart");
+    const deskButton = overlay.querySelector("button")!;
+    const skipDesk = (e: Event): boolean => e.target === deskButton;
+    deskButton.addEventListener("click", () => dismiss("desk"));
+    const onPointerDown = (e: Event): void => { if (!skipDesk(e)) dismiss("pointerdown"); };
+    const onMouseDown = onPointerDown;
+    const onClick = onPointerDown;
+    const onTouchStart = onPointerDown;
     const onKeyDown = (e: KeyboardEvent): void => {
+      if (e.key === "Tab" || skipDesk(e)) return;
       if (e.key === "Escape") {
         dismiss("escape");
         return;

@@ -1,7 +1,9 @@
+import { evidence } from "../game/deduction";
 import * as THREE from "three";
 import { makeCaseFileBlankDeskTexture } from "../intro/pagePeel";
 import {
   type DioramaObjects,
+  calendarDate,
   makeCalendarTexture,
   makeMugLabelTexture,
   makeEvidenceEnvelopeTexture,
@@ -41,7 +43,7 @@ export interface AnomalyDef {
   /** Pool of near-miss labels (≥4) — picker chooses 3 distractors. */
   readonly distractorPool: readonly string[];
   /** Mutate the diorama to introduce the anomaly. */
-  readonly apply: (objects: DioramaObjects) => void;
+  readonly apply: (objects: DioramaObjects, caseDate: Date) => void;
 }
 
 export interface PickedAnomaly {
@@ -77,27 +79,10 @@ export const ANOMALIES: readonly AnomalyDef[] = [
       "Calendar is repeating the same day",
       "Calendar skipped a month",
     ],
-    apply: (o) => {
-      const tomorrow = new Date();
-      tomorrow.setDate(tomorrow.getDate() + 1);
-      const months = [
-        "JAN",
-        "FEB",
-        "MAR",
-        "APR",
-        "MAY",
-        "JUN",
-        "JUL",
-        "AUG",
-        "SEP",
-        "OCT",
-        "NOV",
-        "DEC",
-      ];
-      const tex = makeCalendarTexture({
-        day: tomorrow.getDate(),
-        month: months[tomorrow.getMonth()] ?? "—",
-      });
+    apply: (o, caseDate) => {
+      const tomorrow = new Date(caseDate);
+      tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+      const tex = makeCalendarTexture(calendarDate(tomorrow));
       replaceMap(o.calendar, tex);
     },
   },
@@ -245,7 +230,7 @@ export const ANOMALIES: readonly AnomalyDef[] = [
       "Case file is torn in half",
       "Case file is the wrong color",
       "Case file is soaked through",
-      "Case file sits a finger above the desk",
+      "Case file has an extra folded page",
       "Case file is propped on something invisible",
     ],
     apply: (o) => {
@@ -270,7 +255,7 @@ export const ANOMALIES: readonly AnomalyDef[] = [
       "Coffee has ice in it",
       "Coffee has no steam at all",
       "Coffee is cold instead of hot",
-      "Coffee refuses to rise",
+      "Coffee mug leaks through its base",
     ],
     apply: (o) => {
       o.flags.steamDownward = true;
@@ -295,7 +280,7 @@ export const ANOMALIES: readonly AnomalyDef[] = [
       "Case file is upside down",
       "Case file has torn corners",
       "Case file has every line whited-out",
-      "Case file is missing its text block",
+      "Case file is printed on the reverse side",
     ],
     apply: (o) => {
       const tex = makeCaseFileBlankDeskTexture(1024, 662);
@@ -339,10 +324,10 @@ export const ANOMALIES: readonly AnomalyDef[] = [
 // Picker: deterministic per seed.
 // ---------------------------------------------------------------------
 
-export function pickAnomaly(seed: number): PickedAnomaly {
+export function pickAnomaly(seed: number, scheduled?: AnomalyId): PickedAnomaly {
   const rng = makeSeededRng(seed);
   const defIndex = Math.floor(rng() * ANOMALIES.length);
-  const def = ANOMALIES[defIndex] ?? ANOMALIES[0];
+  const def = ANOMALIES.find((entry) => entry.id === scheduled) ?? ANOMALIES[defIndex] ?? ANOMALIES[0];
   if (!def) throw new Error("ANOMALIES is empty");
 
   const clueTokens = [
@@ -377,7 +362,7 @@ export function pickAnomaly(seed: number): PickedAnomaly {
   // puzzle bites instead of being a giveaway.
   const overlapPick = ranked.filter((d) => overlapsClues(d));
   const restPick = ranked.filter((d) => !overlapPick.includes(d));
-  const distractors: string[] = [];
+  const distractors: string[] = [evidence[def.id].alternative];
   for (const d of overlapPick) {
     if (distractors.length >= 3) break;
     if (!distractors.includes(d)) distractors.push(d);

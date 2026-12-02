@@ -13,6 +13,20 @@ describe("scoreClient runner board", () => {
     globalThis.fetch = ORIGINAL_FETCH;
   });
 
+  it("posts and reads the deduction score on its own daily board", async () => {
+    const requests: Request[] = [];
+    globalThis.fetch = async (url, options) => {
+      const request = new Request(url, options);
+      requests.push(request);
+      return Response.json(request.method === "POST" ? { rank: 1 } : { scores: [] });
+    };
+    const { postScore, fetchLeaderboard } = await import("../src/api/scoreClient");
+    await postScore({ date: "2026-12-02", score: 1000, cluesUsed: 1, elapsedMs: 5000, name: "test" });
+    await fetchLeaderboard("2026-12-02");
+    expect((await requests[0]!.json()).puzzleId).toBe("bug-detective-v2");
+    expect(new URL(requests[1]!.url).searchParams.get("puzzleId")).toBe("bug-detective-v2");
+  });
+
   it("posts endless runner scores with a separate puzzleId", async () => {
     const fetchMock = vi.fn(
       async () =>

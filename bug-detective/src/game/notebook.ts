@@ -7,4 +7,7 @@ export interface NotebookPage {
   readonly solvedAtMs: number;
 }
 
-export type NotebookState = Partial<Record<NotebookSlot, NotebookPage>>;
+export type NotebookState = Partial<Record<NotebookSlot, NotebookPage>> & {
+  readonly observation?: string;
+  readonly record?: boolean;
+};

@@ -1,5 +1,5 @@
 const API = import.meta.env.VITE_LEADERBOARD_API ?? "";
-export const DAILY_PUZZLE_ID = "bug-detective-v1";
+export const DAILY_PUZZLE_ID = "bug-detective-v2";
 export const RUNNER_PUZZLE_ID = "bug-detective-runner-v1";
 
 export function hasLeaderboardApi(): boolean {

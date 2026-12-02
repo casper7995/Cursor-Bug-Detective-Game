@@ -1,3 +1,4 @@
+import { canAccuse, clueCount } from "../game/deduction";
 import * as THREE from "three";
 import type { DioramaObjects } from "../scene/desktopDiorama";
 import { preferredDeskHoverHit } from "../scene/propInteractions";
@@ -19,13 +20,14 @@ export interface Hud {
   readonly element: HTMLElement;
   setTimer(remainingMs: number): void;
   hideTimer(): void;
+  focusCall(): void;
   setNotebook(nb: NotebookState): void;
   /**
    * Personal in-session minigame bests (not the shared daily leaderboard).
    * Call from main after recording a score or clearing the session.
    */
   setSessionScores(view: SessionScoreboardView): void;
-  /** Primary action — only enabled with four evidence pages. */
+  /** Primary action — enabled once the evidence supports an accusation. */
   onMakeTheCall(handler: (() => void) | null): void;
   setStatusText(text: string | null): void;
   /** Secondary line under status — exploration / evidence progress (not hover tooltips). */
@@ -110,9 +112,10 @@ export function createHud(
   }
   evidencePanel.appendChild(cardRow);
 
-  const sessionWrap = document.createElement("div");
+  const sessionWrap = document.createElement("details");
+  sessionWrap.className = "bd-session-scores";
   sessionWrap.style.cssText = `margin-top:4px;max-width:min(96vw,520px);border:1px solid rgba(192,133,50,0.3);border-radius:8px;padding:6px 8px;background:rgba(20,18,11,0.5);pointer-events:none;`;
-  const sessionTitleEl = document.createElement("div");
+  const sessionTitleEl = document.createElement("summary");
   sessionTitleEl.style.cssText = `font:600 9px 'Cursor Gothic',sans-serif;letter-spacing:0.1em;color:${CURSOR.gold};opacity:0.9;margin-bottom:4px;`;
   sessionTitleEl.textContent = "TODAY · YOU";
   const sessionBodyEl = document.createElement("div");
@@ -122,7 +125,7 @@ export function createHud(
   evidencePanel.appendChild(sessionWrap);
 
   function setSessionScores(view: SessionScoreboardView): void {
-    sessionTitleEl.textContent = view.title.toUpperCase();
+    sessionTitleEl.textContent = "Arcade scores";
     sessionBodyEl.textContent = "";
     for (const r of view.rows) {
       const line = document.createElement("div");
@@ -331,40 +334,17 @@ export function createHud(
   }
 
   function syncExplorationFromNotebook(nb: NotebookState): void {
-    const slots = ["runner", "sentence", "errand", "tamper"] as const;
-    let n = 0;
-    for (const s of slots) {
-      if (nb[s]) n++;
-    }
-    if (n === 0) {
-      explorationEl.textContent =
-        "Objective: hover the desk, spot what feels wrong, and open the monitor, envelope, agents tray, and lamp for four cipher clues.";
-      explorationEl.style.opacity = "1";
-      return;
-    }
-    if (n === 4) {
-      explorationEl.textContent =
-        "Objective complete: all four cipher clues are pinned. Press Enter or click Make the call.";
-      explorationEl.style.opacity = "1";
-      return;
-    }
-    const labels: Record<(typeof slots)[number], string> = {
-      runner: "monitor",
-      sentence: "envelope",
-      errand: "agents tray",
-      tamper: "lamp",
-    };
-    const missing = slots
-      .filter((s) => !nb[s])
-      .map((s) => labels[s])
-      .join(", ");
-    explorationEl.textContent = `Evidence ${n}/4 — keep investigating. Still missing: ${missing}.`;
+    explorationEl.textContent = canAccuse(nb)
+      ? "Evidence ready. Make the call when you have a theory."
+      : nb.observation
+        ? "Observation pinned. Search the envelope records or earn a station clue."
+        : "Inspect the desk and pin an unusual detail in your notebook.";
     explorationEl.style.opacity = "1";
+    evLabel.textContent = nb.observation ? `OBSERVATION PINNED · STATION CLUES ${clueCount(nb)}` : "EVIDENCE";
   }
 
   function setNotebook(nb: NotebookState): void {
-    const full =
-      nb.runner && nb.sentence && nb.errand && nb.tamper ? true : false;
+    const full = canAccuse(nb);
     for (const slot of ["runner", "sentence", "errand", "tamper"] as const) {
       const card = cardEls[slot]!;
       const page = nb[slot];
@@ -528,6 +508,7 @@ export function createHud(
     element: wrapper,
     setTimer,
     hideTimer,
+    focusCall: () => makeCallBtn.focus({ preventScroll: true }),
     setNotebook,
     setSessionScores,
     onMakeTheCall,

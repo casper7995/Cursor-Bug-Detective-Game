@@ -25,3 +25,46 @@ body {
   width: 100%;
   height: 100%;
 }
+
+.bd-field-notebook {
+  position: absolute;
+  bottom: 18px;
+  left: 14px;
+  width: max-content;
+  max-width: min(340px, calc(100vw - 32px));
+  max-height: 58vh;
+  overflow-y: auto;
+  z-index: 3;
+  pointer-events: auto;
+  background: #211e18;
+  color: #efe7d7;
+  border: 1px solid #a78551;
+  border-radius: 10px;
+  font: 14px/1.35 system-ui, sans-serif;
+}
+.bd-field-notebook summary { cursor: pointer; padding: 10px 14px; }
+.bd-field-body { padding: 0 12px 10px; }
+.bd-field-body p { margin: 8px 0; }
+.bd-field-body p:empty { display: none; }
+.bd-field-body details { border-top: 1px solid #574937; margin-top: 8px; }
+.bd-field-body details summary { padding-left: 0; }
+.bd-field-notebook select, .bd-field-notebook button, .bd-start-desk, .bd-run-controls button {
+  color: #fff3dc; background: #363025; border: 1px solid #907850; border-radius: 6px;
+  padding: 8px 12px; margin: 2px; cursor: pointer; font: inherit;
+}
+.bd-field-notebook :focus-visible, .bd-start-desk:focus-visible, .bd-run-controls :focus-visible {
+  outline: 3px solid #ffce80; outline-offset: -2px;
+}
+.bd-run-controls {
+  position: fixed; bottom: 8px; left: 50%; transform: translateX(-50%); z-index: 91000;
+  display: flex; gap: 4px; touch-action: none;
+}
+@media (max-width: 520px) {
+  .bd-field-notebook[open] { bottom: 66px; }
+  #answer-panel > div, #results-panel > div { min-width: 0 !important; max-height: 86dvh; overflow: auto; box-sizing: border-box; }
+}
+
+.bd-session-scores summary { width: fit-content; cursor: pointer; pointer-events: auto; padding: 4px 0; }
+@media (max-width: 520px) {
+  #hud [data-slot] { width: calc((100vw - 65px) / 4) !important; min-height: 38px !important; }
+}

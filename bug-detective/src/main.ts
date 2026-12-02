@@ -1,3 +1,6 @@
+import { evidence, clueCount } from "./game/deduction";
+import { scheduledCase } from "./game/caseSchedule";
+import { mountFieldNotebook } from "./ui/fieldNotebook";
 import "./style.css";
 import * as THREE from "three";
 import { createSceneBundle, WebGLUnsupportedError } from "./three/createScene";
@@ -50,9 +53,9 @@ import {
   recordRunnerEndlessClimb,
 } from "./game/sessionScoreboard";
 import { GameState, assertNever, type RunnerMode } from "./game/gameState";
-import { SentenceSession } from "./minigames/sentence/sentenceSession";
-import { ErrandSession } from "./minigames/errand/errandSession";
-import { TamperSession } from "./minigames/tamper/tamperSession";
+import { loadStation, type DeskSession } from "./minigames/desk/station";
+import type { DeskMiniKind } from "./scene/deskInteractionRouting";
+import { mountRunnerControls } from "./ui/runnerControls";
 import { deriveRunnerClueSet } from "./minigames/runner/clueTokens";
 import { RunnerSession } from "./minigames/runner/session";
 import { swapMonitorScreenMap } from "./minigames/runner/monitorSurface";
@@ -126,8 +129,13 @@ if (queryParams.get("mobile") === "1" || isMobile()) {
   // Show the title splash first; once the user clicks/keys, boot the game.
   // This both gates the heavy 3D init and gives the AudioContext a user
   // gesture so the ambient pad/SFX can resume on Chrome's autoplay policy.
-  const splash = showTitleSplash(document.body);
-  splash.ready.then(() => bootGame({ simplified: false }));
+  try {
+    const splash = showTitleSplash(document.body);
+    splash.ready.then((skipIntro) => bootGame({ simplified: false, skipIntro }));
+  } catch (error) {
+    if (!(error instanceof WebGLUnsupportedError)) throw error;
+    showWebGLError(root);
+  }
 }
 
 interface BootOpts {
@@ -137,6 +145,7 @@ interface BootOpts {
    * "hover" on the picked prop.
    */
   readonly simplified: boolean;
+  readonly skipIntro?: boolean;
 }
 
 function bootGame(opts: BootOpts): void {
@@ -148,7 +157,7 @@ function bootGame(opts: BootOpts): void {
       if (!opts.simplified && howtoOnce === "1") {
         await showHowToPlay(root);
       }
-      bootGameInner(opts.simplified);
+      bootGameInner(opts.simplified, opts.skipIntro ?? false);
     } catch (err) {
       if (err instanceof WebGLUnsupportedError) {
         showWebGLError(root);
@@ -177,7 +186,7 @@ function showWebGLError(container: HTMLElement): void {
   container.appendChild(card);
 }
 
-function bootGameInner(simplified: boolean): void {
+function bootGameInner(simplified: boolean, skipIntro: boolean): void {
   const { scene, renderer } = createSceneBundle(root);
   // Expose a tiny debug probe used by the headless playtest to locate
   // each launchable prop on screen. Cheap to keep in production — only
@@ -208,7 +217,15 @@ function bootGameInner(simplified: boolean): void {
   const tmpWheelAnchor = new THREE.Vector3();
   const tmpDirScratch = new THREE.Vector3();
 
-  const diorama = createDesktopDiorama();
+  const url = new URL(window.location.href);
+  const seedOverride = url.searchParams.get("seed");
+  const dateOverride = url.searchParams.get("date");
+  const targetDate = dateOverride && /^\d{4}-\d{2}-\d{2}$/.test(dateOverride) &&
+    Number.isFinite(Date.parse(dateOverride)) ? dateOverride : todayUtc();
+  const hashMatch = /anomaly=([a-z-]+)/.exec(window.location.hash);
+
+  const caseDate = new Date(targetDate + "T00:00:00Z");
+  const diorama = createDesktopDiorama(caseDate);
 
   // Headless-playtest debug probe: returns the on-screen pixel coords of
   // each launchable prop as projected by the current camera. Stays harmless
@@ -339,6 +356,19 @@ function bootGameInner(simplified: boolean): void {
       }
       return null;
     };
+    // Prefer a visible interior point over the first pixel on a mesh edge.
+    // A camera tween or CSS rounding can move an edge between hover and click.
+    const projected = (window as Window & {
+      __bdProbe?: () => Record<string, { x: number; y: number }>;
+    }).__bdProbe?.();
+    for (const tag of checklistTags) {
+      const pt = projected?.[`hit_${tag}`];
+      if (pt && document.elementFromPoint(pt.x, pt.y) === renderer.domElement &&
+          hitsAt(pt.x, pt.y)[0]?.tag === tag) {
+        out[tag] = pt;
+        remaining.delete(tag);
+      }
+    }
     const step = 2;
     for (let y = r.top + 2; y < r.bottom - 2 && remaining.size > 0; y += step) {
       for (
@@ -597,12 +627,6 @@ function bootGameInner(simplified: boolean): void {
   //   through the worker so the worker's daily seed for that date is used).
   // - Otherwise: fetchSeed(today) — worker round trip with local fallback.
   // ---------------------------------------------------------------------
-  const url = new URL(window.location.href);
-  const seedOverride = url.searchParams.get("seed");
-  const dateOverride = url.searchParams.get("date");
-  const targetDate = dateOverride ?? todayUtc();
-  const hashMatch = /anomaly=([a-z-]+)/.exec(window.location.hash);
-
   async function pickSeed(): Promise<number> {
     if (hashMatch) {
       // Regex requires at least one capture char so [1] is always set.
@@ -617,13 +641,14 @@ function bootGameInner(simplified: boolean): void {
     return await fetchSeed(targetDate);
   }
 
+  const scheduled = seedOverride || hashMatch ? undefined : scheduledCase(targetDate);
   let seed = fallbackSeed(targetDate);
-  let picked: PickedAnomaly = pickAnomaly(seed);
+  let picked: PickedAnomaly = pickAnomaly(seed, scheduled);
   // Boot with the local fallback applied immediately so the diorama isn't
   // blank during the worker round-trip; if the worker disagrees, we'll
   // re-apply when its response arrives. In practice the worker mirrors
   // the same FNV-1a so this is a no-op.
-  picked.def.apply(diorama);
+  picked.def.apply(diorama, caseDate);
   console.info(
     `[bug-detective] (boot) seed=${seed} anomaly=${picked.def.id} (1 of ${ANOMALIES.length})`,
   );
@@ -633,10 +658,12 @@ function bootGameInner(simplified: boolean): void {
   // rebuild the diorama and re-apply.
   void pickSeed().then((s) => {
     if (s === seed) return;
+    // An optional server response must never replace evidence already in play.
+    if (state.phase.kind !== "intro" && !seedOverride && !hashMatch) return;
     seed = s;
     // Replace diorama with a fresh one and apply the new anomaly.
     scene.remove(diorama.root);
-    const fresh = createDesktopDiorama();
+    const fresh = createDesktopDiorama(caseDate);
     fresh.root.visible = state.phase.kind !== "intro";
     Object.assign(diorama, fresh);
     scene.add(fresh.root);
@@ -644,8 +671,9 @@ function bootGameInner(simplified: boolean): void {
       state.phase.kind === "intro" ? pagePeel.mesh : fresh.desk,
     );
     if (state.phase.kind !== "intro") syncCursorDeskNav(fresh);
-    picked = pickAnomaly(seed);
-    picked.def.apply(diorama);
+    picked = pickAnomaly(seed, scheduled);
+    picked.def.apply(diorama, caseDate);
+    notebook.reset(picked.def, seed);
     console.info(
       `[bug-detective] worker seed=${seed} anomaly=${picked.def.id}`,
     );
@@ -657,6 +685,30 @@ function bootGameInner(simplified: boolean): void {
   const state = new GameState();
   const caseFileIntroStartMs = performance.now();
   const hud = createHud(root, diorama);
+  const notebook = mountFieldNotebook(hud.element, targetDate, {
+    inspect(tag) {
+      const object = diorama.hoverables.find((mesh) => mesh.userData.tag === tag);
+      if (!object || state.phase.kind !== "investigating" || deskMinigame) return;
+      const center = new THREE.Box3().setFromObject(object).getCenter(new THREE.Vector3());
+      const pos = GAME_CAMERA_POS.clone().sub(GAME_CAMERA_LOOKAT).multiplyScalar(0.52).add(center);
+      void cameraRig.scriptedTo(pos, center, 280);
+    },
+    pin() {
+      state.pinObservation(evidence[picked.def.id].observation);
+      refreshNotebook();
+    },
+    linkRecord() {
+      state.linkRecord();
+      refreshNotebook();
+      hud.focusCall();
+    },
+    openStation(tag) { dispatchDeskTag(tag, false); },
+  });
+  function refreshNotebook() {
+    if (state.phase.kind === "intro") return;
+    hud.setNotebook(state.phase.notebook);
+    notebook.update(state.phase.notebook);
+  }
   hud.setSessionScores(getSessionScoreboardView());
   hud.element.style.display = "none"; // hidden during intro
   const answerPanel = createAnswerPanel(root);
@@ -673,6 +725,8 @@ function bootGameInner(simplified: boolean): void {
   const input = new InputManager();
   input.attach(window);
 
+  let runnerControls: ReturnType<typeof mountRunnerControls> | null = null;
+  let runnerTutorial: HTMLElement | null = null;
   let runnerSession: RunnerSession | null = null;
   let runnerSurfaceRestore: (() => void) | null = null;
   let runnerOverlay: ReturnType<typeof createRunnerOverlay> | null = null;
@@ -692,11 +746,7 @@ function bootGameInner(simplified: boolean): void {
     });
   }
 
-  type DeskMini =
-    | { kind: "sentence"; session: SentenceSession }
-    | { kind: "errand"; session: ErrandSession }
-    | { kind: "tamper"; session: TamperSession };
-
+  type DeskMini = { kind: DeskMiniKind; session: DeskSession };
   let deskMinigame: DeskMini | null = null;
   let deskMiniCamReturn: {
     pos: THREE.Vector3;
@@ -762,6 +812,9 @@ function bootGameInner(simplified: boolean): void {
     diorama.flags.reagentActive = false;
     diorama.flags.lampActive = false;
     removeRunnerTutorialOverlays();
+    runnerControls?.dispose();
+    runnerControls = null;
+    hud.element.inert = false;
     runnerOverlay?.dispose();
     runnerOverlay = null;
     runnerUpdateMonitorTexture = true;
@@ -793,6 +846,7 @@ function bootGameInner(simplified: boolean): void {
     deskMiniCamReturn = null;
     disposeDeskMiniOnly();
     // Bring the HUD back into view as we return to the desk.
+    hud.element.inert = false;
     hud.element.style.opacity = "1";
     // Always animate the camera back. Falling back to the desk-overview
     // pose when `ret` is null (e.g. after a stale dispose/reset) prevents
@@ -807,8 +861,10 @@ function bootGameInner(simplified: boolean): void {
       // SH-8: 180→280ms so the desk-mini overlay rides the camera move
       // back to the desk view instead of snapping out before the rig
       // arrives. Camera move is 420ms; overlay finishes ~150ms before.
-      void runnerOverlay.fadeOut(280).then(() => {
-        runnerOverlay?.dispose();
+      const closing = runnerOverlay;
+      void closing.fadeOut(280).then(() => {
+        if (runnerOverlay !== closing) return;
+        closing.dispose();
         runnerOverlay = null;
         mascotController.setFrozen(false);
         cursorTracker.refreshLayout();
@@ -828,6 +884,7 @@ function bootGameInner(simplified: boolean): void {
     mascotController.setFrozen(true);
     disposeRunnerVisuals();
     // Tuck the HUD evidence row away while the mini owns the screen.
+    hud.element.inert = true;
     hud.element.style.opacity = "0";
     hud.element.style.transition = "opacity 220ms ease";
 
@@ -842,7 +899,21 @@ function bootGameInner(simplified: boolean): void {
     if (kind === "tamper") diorama.flags.lampActive = true;
 
     const { camPos, lookAt } = getDeskZoomTarget(kind);
-    await cameraRig.scriptedTo(camPos, lookAt, 520);
+    const transition = deskMiniCamReturn;
+    let createSession: Awaited<ReturnType<typeof loadStation>>;
+    try {
+      [createSession] = await Promise.all([
+        loadStation(kind),
+        cameraRig.scriptedTo(camPos, lookAt, 520),
+      ]);
+    } catch {
+      if (transition === deskMiniCamReturn) {
+        endDeskMiniFromOverlay();
+        hud.setStatusText("Station could not load. Open it again to retry.");
+      }
+      return;
+    }
+    if (transition !== deskMiniCamReturn) return;
 
     runnerOverlay = createRunnerOverlay(root);
     runnerOverlay.canvas.style.pointerEvents = "auto";
@@ -852,40 +923,13 @@ function bootGameInner(simplified: boolean): void {
       const v = runnerOverlay!.getViewport();
       return { cssW: v.cssW, cssH: v.cssH };
     };
-    const onExit = (): void => {
-      endDeskMiniFromOverlay();
-    };
-    const words = picked.def.gameClueWords;
-
-    if (kind === "sentence") {
-      const session = new SentenceSession({
-        overlayCtx: runnerOverlay.ctx,
-        getOverlayViewport: getVp,
-        clueWord: words.sentence,
-        anomalyId: picked.def.id,
-        onExit,
-      });
-      session.attachPointer(runnerOverlay.canvas);
-      deskMinigame = { kind: "sentence", session };
-    } else if (kind === "errand") {
-      const session = new ErrandSession({
-        overlayCtx: runnerOverlay.ctx,
-        getOverlayViewport: getVp,
-        clueWord: words.errand,
-        onExit,
-      });
-      session.attachPointer(runnerOverlay.canvas);
-      deskMinigame = { kind: "errand", session };
-    } else {
-      const session = new TamperSession({
-        overlayCtx: runnerOverlay.ctx,
-        getOverlayViewport: getVp,
-        clueWord: words.tamper,
-        onExit,
-      });
-      session.attachPointer(runnerOverlay.canvas);
-      deskMinigame = { kind: "tamper", session };
-    }
+    const session = createSession({
+      overlayCtx: runnerOverlay.ctx,
+      getOverlayViewport: getVp,
+      onExit: endDeskMiniFromOverlay,
+    }, picked.def);
+    session.attachPointer(runnerOverlay.canvas);
+    deskMinigame = { kind, session };
     await runnerOverlay.fadeIn(220);
   }
 
@@ -905,7 +949,13 @@ function bootGameInner(simplified: boolean): void {
     removeRunnerTutorialOverlays();
 
     runnerOverlay = createRunnerOverlay(root);
-    void tryMountRunnerTutorialGate(root);
+    runnerControls = mountRunnerControls(root, (action) => {
+      if (action === Action.RunnerRetry) runnerSession?.restartSameMode();
+      else input.press(action);
+    });
+    runnerTutorial = tryMountRunnerTutorialGate(root);
+    hud.element.inert = true;
+    runnerTutorial?.querySelector("button")?.focus();
     runnerUpdateMonitorTexture = true;
     runnerEndlessDeathTimer = 0;
 
@@ -980,15 +1030,28 @@ function bootGameInner(simplified: boolean): void {
     e: PointerEvent,
   ): void {
     if (state.phase.kind !== "investigating") return;
-    const inv = state.phase;
     const obj = hit.object;
     if (!obj) return;
     const tag = obj.userData.tag;
     if (typeof tag !== "string") return;
+    if (tag === picked.def.targetTag && !state.phase.notebook.observation) {
+      notebook.open(tag);
+      return;
+    }
+    if (tag === "evidence-envelope" && state.phase.notebook.observation && !state.phase.notebook.record) {
+      notebook.openArchive();
+      return;
+    }
+    notebook.showObservation(tag);
+    dispatchDeskTag(tag, e.shiftKey, obj);
+  }
+
+  function dispatchDeskTag(tag: string, shiftKey: boolean, obj?: THREE.Object3D) {
+    if (state.phase.kind !== "investigating" || deskMinigame || runnerOverlay || deskMiniCamReturn) return;
     const route = routeDeskInteractionTag(tag, {
-      monitorDailyClear: inv.monitorDailyClear,
+      monitorDailyClear: state.phase.monitorDailyClear,
       anomalyTargetTag: picked.def.targetTag,
-      shiftKey: e.shiftKey,
+      shiftKey,
     });
     const now = performance.now();
 
@@ -1005,9 +1068,11 @@ function bootGameInner(simplified: boolean): void {
         void showCaseFileModal(root);
         return;
       case "flavor":
-        startFlavorInspect(obj);
+        if (obj) startFlavorInspect(obj);
+        notebook.open(tag);
         return;
       case "none":
+        if (tag === picked.def.targetTag) notebook.open(tag);
         return;
       default:
         assertNever(route);
@@ -1055,6 +1120,7 @@ function bootGameInner(simplified: boolean): void {
     const hit = pickDeskInteractionHit(e.clientX, e.clientY);
     const tag = hit?.object?.userData?.tag;
     if (inspectZoomActive || flavorInspectReturn) {
+      if (tag === picked.def.targetTag) notebook.open(tag);
       if (hit?.object && canDispatchDuringDeskInspect(tag)) {
         if (inspectZoomActive) exitInspectZoom(200);
         else endFlavorInspectNow();
@@ -1280,6 +1346,12 @@ function bootGameInner(simplified: boolean): void {
     (e: KeyboardEvent) => {
       if (state.phase.kind !== "investigating") return;
       if (runnerSession || deskMinigame) return;
+      if (deskMiniCamReturn && e.code === "Escape") {
+        e.preventDefault();
+        input.consumePress(Action.MenuBack);
+        endDeskMiniFromOverlay();
+        return;
+      }
       const t = e.target;
       if (
         t instanceof HTMLInputElement ||
@@ -1343,7 +1415,7 @@ function bootGameInner(simplified: boolean): void {
         showResults(
           phase.score,
           phase.correct,
-          4,
+          clueCount(phase.notebook),
           phase.elapsedMs,
           phase.breakdown,
         );
@@ -1358,7 +1430,7 @@ function bootGameInner(simplified: boolean): void {
         void postScore({
           date: targetDate,
           score: phase.score,
-          cluesUsed: 4,
+          cluesUsed: clueCount(phase.notebook),
           elapsedMs: phase.elapsedMs,
           name: readPlayerName(),
           gameScoresDetail: formatGameScoresDetail(phase.breakdown),
@@ -1377,9 +1449,10 @@ function bootGameInner(simplified: boolean): void {
   resultsPanel.onBackToDesk(() => {
     if (!state.resumeInvestigatingFromResults(performance.now())) return;
     resultsPanel.hide();
+    hud.element.inert = false;
     lastResults = null;
     if (state.phase.kind !== "investigating") return;
-    hud.setNotebook(state.phase.notebook);
+    refreshNotebook();
     hud.setStatusText(
       state.phase.monitorDailyClear
         ? "Shift+click monitor for practice · click for endless"
@@ -1456,7 +1529,7 @@ function bootGameInner(simplified: boolean): void {
       score,
       cluesUsed,
       elapsedMs,
-      revealText: picked.def.revealText,
+      revealText: [evidence[picked.def.id].observation, evidence[picked.def.id].record, picked.def.revealText].join(" "),
       rank: null,
       ...(correct && breakdown ? { breakdown } : {}),
     };
@@ -1496,18 +1569,24 @@ function bootGameInner(simplified: boolean): void {
     // keep visible here for skip-intro and any path that calls startInvestigating alone.
     diorama.caseFileSheet.visible = true;
     state.enterInvestigating(now);
+    hud.element.inert = false;
+    hud.element.style.opacity = "1";
+    performance.mark("desk-interactive");
+    if (skipIntro || simplified) notebook.focus();
     clearSessionScores();
     hud.setSessionScores(getSessionScoreboardView());
     hud.hideTimer();
-    hud.setNotebook({});
+    notebook.reset(picked.def, seed);
+    refreshNotebook();
     hud.onMakeTheCall(() => enterAnsweringNow(performance.now()));
-    hud.setStatusText("sweep the desk — trust the tooltip");
+    hud.setStatusText("Find the unusual detail");
     resultsPanel.hide();
     answerPanel.hide();
     lastResults = null;
   }
 
   function enterAnsweringNow(now: number): void {
+    if (deskMiniCamReturn || deskMinigame || runnerOverlay) return;
     exitInspectZoom(280);
     if (!state.enterAnswering(now)) return;
     sfxSubmit();
@@ -1515,13 +1594,14 @@ function bootGameInner(simplified: boolean): void {
     hud.setStatusText("which one is the bug?");
     if (state.phase.kind !== "answering") return;
     const nb = state.phase.notebook;
-    const ev = [nb.runner, nb.sentence, nb.errand, nb.tamper]
+    const tokens = [nb.runner, nb.sentence, nb.errand, nb.tamper]
       .map((p) => p?.clueToken.toUpperCase())
       .filter(Boolean)
       .join(" · ");
+    hud.element.inert = true;
     answerPanel.show({
       prompt: "Make the call — which anomaly is live?",
-      evidenceLine: ev,
+      evidenceLine: [nb.observation, evidence[picked.def.id].record, tokens].filter(Boolean).join(" · "),
       choices: picked.choices,
       correctIndex: picked.correctIndex,
     });
@@ -1534,8 +1614,9 @@ function bootGameInner(simplified: boolean): void {
     }
     sfxUiClick();
     state.cancelAnswering();
+    hud.element.inert = false;
     answerPanel.hide();
-    hud.setStatusText("sweep the desk — trust the tooltip");
+    hud.setStatusText("Find the unusual detail");
     hud.setExplorationHint("hit Make the call when you're sure");
   });
 
@@ -1552,7 +1633,7 @@ function bootGameInner(simplified: boolean): void {
     }
     // Reset the diorama by swapping in a fresh one. Simple and bulletproof.
     scene.remove(diorama.root);
-    const fresh = createDesktopDiorama();
+    const fresh = createDesktopDiorama(caseDate);
     Object.assign(diorama, fresh);
     scene.add(fresh.root);
     // Re-bind cursor tracker to the new desk mesh.
@@ -1566,8 +1647,8 @@ function bootGameInner(simplified: boolean): void {
     mascotController.setFrozen(false);
     placeMascotAtDefaultDesk(fresh.deskTopY);
     // Re-pick anomaly + apply (same seed → same anomaly, by design).
-    picked = pickAnomaly(seed);
-    picked.def.apply(diorama);
+    picked = pickAnomaly(seed, scheduled);
+    picked.def.apply(diorama, caseDate);
     console.info(
       `[bug-detective] restart seed=${seed} anomaly=${picked.def.id}`,
     );
@@ -1634,7 +1715,7 @@ function bootGameInner(simplified: boolean): void {
   caseFileCta.innerHTML =
     "<div>Press Space, Enter, or click to continue</div>" +
     "<div style=\"margin-top:12px;font:500 12px 'Cursor Gothic',ui-sans-serif,sans-serif;opacity:0.82;line-height:1.45;\">" +
-    "After the peel: <strong>hover the desk</strong>, then the <strong>four props</strong> from the case file.</div>";
+    "Inspect a desk prop and pin an observation in your notebook.</div>";
   caseFileCta.style.cssText =
     "position:fixed;left:50%;bottom:36px;transform:translateX(-50%);max-width:min(92vw,520px);padding:14px 24px 16px;border-radius:12px;background:rgba(26,24,18,0.88);color:#efe7d7;border:1px solid rgba(245,78,0,0.45);font:600 14px 'Cursor Gothic',ui-sans-serif,sans-serif;letter-spacing:0.03em;text-align:center;opacity:0;pointer-events:none;transition:opacity 650ms ease;z-index:60;box-shadow:0 8px 28px rgba(0,0,0,0.45)";
   root.appendChild(caseFileCta);
@@ -1840,7 +1921,8 @@ function bootGameInner(simplified: boolean): void {
   let lastAppliedAmbientContext: AmbientContext | null = null;
 
   function frame(now: number): void {
-    const dtMs = Math.min(50, now - lastFrame);
+    const previousFrame = lastFrame;
+    const dtMs = Math.min(50, now - previousFrame);
     const dtSec = dtMs / 1000;
     lastFrame = now;
     const elapsed = (now - startTime) / 1000;
@@ -1856,7 +1938,7 @@ function bootGameInner(simplified: boolean): void {
     // sentence / errand / tamper sessions.
     input.setSuppressGameKeys(deskMinigame !== null);
 
-    cameraRig.update(dtMs);
+    cameraRig.update(Math.max(0, now - previousFrame));
     diorama.step(elapsed, dtSec);
     exitPortal.step(elapsed);
     returnPortal?.step(elapsed);
@@ -1883,7 +1965,7 @@ function bootGameInner(simplified: boolean): void {
       const walk = mascotController.step(introLandingFeet, dtSec, now);
       mascot.setStride(walk.stridePhase01, walk.strideIntensity);
     } else if (state.phase.kind === "runner") {
-      if (runnerSession && runnerOverlay) {
+      if (runnerSession && runnerOverlay && !runnerTutorial?.isConnected) {
         const mode = runnerSession.mode;
         if (runnerSession.isGameOver()) {
           if (mode === "endless") {
@@ -1912,7 +1994,7 @@ function bootGameInner(simplified: boolean): void {
             runnerSession.restartSameMode();
           } else {
             const jump = input.consumePress(Action.RunnerJump);
-            const wantBoost = input.isDown(Action.RunnerBoost);
+            const wantBoost = input.isDown(Action.RunnerBoost) || Boolean(runnerControls?.boosting);
             runnerSession.step(dtSec, jump, wantBoost);
           }
         }
@@ -1938,7 +2020,7 @@ function bootGameInner(simplified: boolean): void {
             });
             sfxClueFound();
             if (state.phase.kind === "runner") {
-              hud.setNotebook(state.phase.notebook);
+              refreshNotebook();
               hud.setSessionScores(getSessionScoreboardView());
               hud.setStatusText(
                 `runner clue locked · ${picked.def.gameClueWords.runner.toUpperCase()}${runnerClueNewBest ? " · RUN new best" : ""} · endless: click monitor · daily replay: Shift+click`,
@@ -2043,7 +2125,7 @@ function bootGameInner(simplified: boolean): void {
           solvedAtMs: now,
         });
         if (state.phase.kind === "investigating") {
-          hud.setNotebook(state.phase.notebook);
+          refreshNotebook();
           hud.setSessionScores(getSessionScoreboardView());
           hud.setStatusText(
             `clue secured · ${out.clueToken.toUpperCase()}${deskNewBest ? ` · ${GAME_SCORE_LABEL[slot]} new best` : ""} — sweep the desk`,
@@ -2156,7 +2238,7 @@ function bootGameInner(simplified: boolean): void {
     ) {
       mascot.faceCamera(cameraRig.camera);
     }
-    pagePeel.update(dtSec);
+    pagePeel.update(Math.max(0, now - previousFrame) / 1000);
 
     const blinkPhase = (elapsed % 4.2) / 4.2;
     const wantBlink: 0 | 1 = blinkPhase > 0.95 ? 0 : 1;
@@ -2215,7 +2297,8 @@ function bootGameInner(simplified: boolean): void {
         assertNever(state.phase);
     }
 
-    postFx.render();
+    // Once a station fills the screen, keep the last rendered desk as its backdrop.
+    if (!(deskMinigame && runnerOverlay?.getOpacity() === 1)) postFx.render();
     input.endFrame();
     requestAnimationFrame(frame);
   }
@@ -2231,7 +2314,7 @@ function bootGameInner(simplified: boolean): void {
   // its switch never runs, and we manually do the same teardown the
   // landing step does (camera pose, diorama visible, HUD + settings
   // shown, bloom on, cursor target = desk, mascot at game scale).
-  if (isSkipIntro() || simplified || portalArrived) {
+  if (skipIntro || isSkipIntro() || simplified || portalArrived) {
     caseFileCta.remove();
     pagePeel.mesh.visible = false;
     diorama.caseFileSheet.visible = true;
